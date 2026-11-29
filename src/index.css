@@ -334,3 +334,14 @@
 @supports not selector(::-webkit-scrollbar) {
   .thin-scroll { scrollbar-width: thin; scrollbar-color: var(--color-grey-200) transparent; }
 }
+
+/* Ensido AI Insights border: same looping colour ring as the landing page's step-5 card (.story-gradient-border):
+   a conic gradient whose start angle spins 0→360deg every 5s. */
+@property --ai-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes ai-border-spin { to { --ai-angle: 360deg; } }
+.ai-border { animation: ai-border-spin 5s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .ai-border { animation: none; } }

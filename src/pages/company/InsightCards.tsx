@@ -119,12 +119,12 @@ export function AiInsightsCard({ insights, source, jump }: { insights: Insight[]
   return (
     <section
       aria-labelledby="co-ai"
-      className="@container relative flex flex-col gap-4 overflow-hidden rounded-xl border border-transparent p-6"
+      className="ai-border @container relative flex flex-col gap-4 overflow-hidden rounded-xl border-2 border-transparent p-6"
       style={{
-        /* calm AI identity: soft lavender→indigo hairline + faint wash (no red, which reads as danger) */
+        /* faint lavender wash inside; the 2px ring is the landing page's looping colour gradient (see .ai-border in index.css) */
         background:
           'linear-gradient(160deg, color-mix(in srgb, var(--color-purple-bg) 70%, var(--color-card)), var(--color-card) 45%) padding-box, ' +
-          'linear-gradient(135deg, color-mix(in srgb, var(--color-purple) 45%, transparent), color-mix(in srgb, var(--color-primary) 30%, transparent) 55%, var(--color-grey-200)) border-box',
+          'conic-gradient(from var(--ai-angle), #7c3aed, #db2777, #f97316, #facc15, #ef4444, #7c3aed) border-box',
       }}
     >
       <span aria-hidden="true" className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full opacity-20 blur-3xl" style={{ background: 'radial-gradient(closest-side, var(--color-purple), var(--color-primary), transparent)' }} />
