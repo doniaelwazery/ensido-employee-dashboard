@@ -93,8 +93,14 @@ export function RoundsCard({ rounds, loading, admin, team, actions, error, onRet
         ) : (
           <>
             <Spotlight r={spot} admin={admin} actions={actions} />
-            {rest.length > 0 && <p className="-mb-1.5 text-xs leading-4 font-semibold text-light-text">Also Running</p>}
-            {shown.map((r) => <Row key={r.id} r={r} admin={admin} actions={actions} />)}
+            {rest.length > 0 && (
+              <div className="flex flex-col gap-2.5">
+                <p className="text-sm leading-5 font-semibold text-light-text">Other active rounds</p>
+                <div className="flex flex-col divide-y divide-grey-200 overflow-hidden rounded-xl border border-grey-200 bg-white">
+                  {shown.map((r) => <Row key={r.id} r={r} admin={admin} team={team} actions={actions} />)}
+                </div>
+              </div>
+            )}
             {rest.length > 3 && (
               <TextLink onClick={() => setAll(!all)}>{all ? 'Show Less' : `Show ${rest.length - 3} More Round${rest.length - 3 === 1 ? '' : 's'}`}</TextLink>
             )}
@@ -182,31 +188,62 @@ function Spotlight({ r, admin, actions }: { r: RoundVM; admin: boolean; actions:
   )
 }
 
-function Row({ r, admin, actions }: { r: RoundVM; admin: boolean; actions: RoundActions }) {
+/** "Other active rounds" row (user design 2026-11-29): chevron · name + deadline · days chip · pending + % over the bar ·
+    Remind · ⋯. The chevron expands the round's details in place. */
+function Row({ r, admin, team, actions }: { r: RoundVM; admin: boolean; team: boolean; actions: RoundActions }) {
+  const [open, setOpen] = useState(false)
   const done = r.pending === 0
+  const id = `round-${r.id}-details`
   return (
-    <div className="flex flex-wrap items-center gap-4 rounded-tile border border-grey-200 bg-white p-4 transition-colors hover:bg-grey-light">
-      <div className="flex min-w-0 flex-1 basis-65 flex-col gap-2">
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <span className="min-w-0 truncate text-sm leading-5 font-semibold text-heading" title={r.title}>{r.title}</span>
-          <Chip tone={dueTone(r)}>{done ? 'All submitted' : r.due < 0 ? dueText(r.due) : `${days(r.due)} left`}</Chip>
-        </div>
-        <span className="text-xs leading-4 text-light-text">Deadline {r.deadline}</span>
-        <div className="flex items-center gap-3">
+    <div className={`transition-colors ${open ? 'bg-row-hover' : 'hover:bg-grey-light'}`}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5 md:flex-nowrap">
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="flex min-w-0 flex-[1.6_1_0%] basis-48 cursor-pointer items-center gap-3 text-left md:basis-0">
+          <Icon name="chev" size={18} color="var(--color-body-text)" className={`shrink-0 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-base leading-6 font-semibold text-heading" title={r.title}>{r.title}</span>
+            <span className="text-sm leading-5 whitespace-nowrap text-light-text">Deadline {r.deadline}</span>
+          </span>
+        </button>
+        <span className="shrink-0"><Chip tone={dueTone(r)}>{done ? 'All submitted' : r.due < 0 ? dueText(r.due) : `${days(r.due)} left`}</Chip></span>
+        <div className="flex min-w-28 max-w-62.5 flex-1 flex-col gap-1.5">
+          <span className="flex items-baseline justify-between gap-3 text-sm leading-5">
+            <span className="whitespace-nowrap text-body-text">{done ? 'All forms in' : `${fmt(r.pending)} pending`}</span>
+            <span className="font-semibold text-heading">{r.pct}%</span>
+          </span>
           <Bar pct={r.pct} color={urgencyColor(r)} label={`${r.title} forms submitted`} />
-          <span className="text-xs leading-4 whitespace-nowrap text-body-text">{r.pct}% submitted · {fmt(r.pending)} pending</span>
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {done ? (
+            admin && <button type="button" onClick={() => actions.end(r)} className="flex h-10 cursor-pointer items-center rounded-lg border border-primary-light bg-white px-4 text-sm font-medium whitespace-nowrap text-primary transition-colors hover:bg-row-hover">End Round</button>
+          ) : (
+            <button type="button" onClick={() => actions.remind(r)} className="flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-primary-light bg-white px-4 text-sm font-medium whitespace-nowrap text-primary transition-colors hover:bg-row-hover">
+              <Icon name="bell" size={18} /> Remind
+            </button>
+          )}
+          {admin && <RoundMenu r={r} actions={actions} big />}
         </div>
       </div>
-      <div className="ml-auto flex items-center gap-2">
-        {done ? (
-          admin && <button type="button" onClick={() => actions.end(r)} className="flex h-9 cursor-pointer items-center rounded-lg border border-primary bg-white px-4 text-sm font-medium whitespace-nowrap text-primary transition-colors hover:bg-body-bg">End Round</button>
-        ) : (
-          <button type="button" onClick={() => actions.remind(r)} className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-primary bg-white px-4 text-sm font-medium whitespace-nowrap text-primary transition-colors hover:bg-body-bg">
-            <Icon name="bell" size={18} /> Remind
-          </button>
-        )}
-        {admin && <RoundMenu r={r} actions={actions} />}
-      </div>
+      {open && (
+        <div id={id} className="menu-in flex flex-col gap-3 px-4 pb-4 pl-12">
+          <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {[
+              ['Forms submitted', `${fmt(r.submitted)} of ${fmt(r.forms)}`],
+              ['Pending forms', fmt(r.pending)],
+              ['Participants', fmt(r.participants)],
+              [team ? 'Your evaluators waiting' : 'Evaluators waiting', fmt(r.evaluators)],
+            ].map(([k, v]) => (
+              <div key={k} className="flex flex-col-reverse gap-0.5 rounded-lg border border-grey-200 bg-white px-3 py-2">
+                <dd className="text-base leading-6 font-semibold text-body-text">{v}</dd>
+                <dt className="text-2xs leading-3.5 text-light-text">{k}</dt>
+              </div>
+            ))}
+          </dl>
+          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs-plus leading-4.5 text-light-text">
+            <span>Covered period {r.covered} · Started {r.started} · {done ? 'Ready to close' : r.reminded ? `Last reminded ${r.reminded}` : 'No reminders sent yet'}</span>
+            <TextLink arrow>View Details</TextLink>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
