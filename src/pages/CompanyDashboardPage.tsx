@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { bandOf, COMPANY, dayStr, MOVERS, TRENDS, isoToOffset, offsetToIso, USERS, type CompanyScenario, type OverdueEvaluator, type Role } from '../data/company'
 import { CountUp } from './dashboard/Hero'
 import { Dot, Icon, Ring, Skel } from './dashboard/shared'
@@ -7,7 +7,7 @@ import { Dialog, Toast } from './company/Dialog'
 import { ResultsCard } from './company/ResultsCard'
 import { dueText, RoundsCard, type RoundVM } from './company/RoundsCard'
 import { AttentionCard, CompletionCard, JoinersCard, OverdueCard, SetupCard, type AttentionItem } from './company/SideCards'
-import { AiInsightsCard, GapsCard, MoversCard, QuickActionsCard, TrendsCard, type Insight, type QuickAction } from './company/InsightCards'
+import { AiInsightsCard, AvgByUnitCard, GapsCard, MoversCard, TrendsCard, type Insight } from './company/InsightCards'
 
 // Company Dashboard for Super Admins (whole company) and Managers (their teams only).
 // Finalized from the PM draft (Claude canvas "Ensido Dashboards › Company Dashboard"), in the My Dashboard style.
@@ -42,13 +42,13 @@ export function CompanyDashboardPage({ role, rolePicker }: { role: Exclude<Role,
     setWelcome(s === 'new')
     load(700)
   }
-  // UX review: "proposed" (lean, fixed layout) vs "current" (everything, self-balancing). ?layout=current shows the old one.
-  const [lean, setLeanRaw] = useState(() => new URLSearchParams(location.search).get('layout') !== 'current')
+  // Figma has the main screens and one "Proposed New Sections" screen. ?layout=proposed opens the latter.
+  const [lean, setLeanRaw] = useState(() => new URLSearchParams(location.search).get('layout') === 'proposed')
   const setLean = (v: boolean) => {
     setLeanRaw(v)
     const u = new URL(location.href)
-    if (v) u.searchParams.delete('layout')
-    else u.searchParams.set('layout', 'current')
+    if (v) u.searchParams.set('layout', 'proposed')
+    else u.searchParams.delete('layout')
     history.replaceState(null, '', u)
   }
 
@@ -73,14 +73,16 @@ const FAILS: [Fail, string][] = [['none', 'None'], ['overview', 'Key numbers'], 
 type BannerKind = 'none' | 'trial' | 'pendingCancel' | 'canceled' | 'trialExpired' | 'suspended'
 const BANNERS: Record<Exclude<BannerKind, 'none'>, { tone: 'info' | 'warning' | 'danger'; kicker: string; title: string; text: string; count: string; countLabel: string; action: string; menu: string }> = {
   trial: { tone: 'info', kicker: 'Free trial', title: 'Your free plan expires in 9 days', text: 'Subscribe now and start managing your workspace seamlessly.', count: '9', countLabel: 'days left', action: 'Subscribe Now', menu: 'Free trial' },
-  pendingCancel: { tone: 'warning', kicker: 'Cancellation scheduled', title: 'Your subscription plan is scheduled to be cancelled on 6 Nov 2026', text: 'Your subscription will be cancelled in 25 days. Undo now to keep it active.', count: '25', countLabel: 'days left', action: 'Undo Cancellation', menu: 'Cancellation scheduled' },
-  canceled: { tone: 'danger', kicker: 'Access restricted', title: 'Your subscription expired on 9 Oct 2026', text: 'Renew your subscription within 22 days (before 3 Nov 2026) to regain full access.', count: '22', countLabel: 'days to deletion', action: 'Renew Subscription', menu: 'Subscription expired' },
-  trialExpired: { tone: 'danger', kicker: 'Access restricted', title: 'Your free trial expired on 9 Oct 2026', text: 'Your team can\u2019t sign in. Subscribe now to restore access. We keep your data until 3 Nov 2026, then it is deleted permanently.', count: '22', countLabel: 'days to deletion', action: 'Subscribe Now', menu: 'Trial expired' },
+  pendingCancel: { tone: 'warning', kicker: 'Cancellation scheduled', title: 'Your subscription plan is scheduled to be cancelled on 6 Dec 2026', text: 'Your subscription will be cancelled in 13 days. Undo now to keep it active.', count: '13', countLabel: 'days left', action: 'Undo Cancellation', menu: 'Cancellation scheduled' },
+  canceled: { tone: 'danger', kicker: 'Access restricted', title: 'Your subscription expired on 20 Nov 2026', text: 'Renew your subscription within 22 days (before 15 Dec 2026) to regain full access.', count: '22', countLabel: 'days to deletion', action: 'Renew Subscription', menu: 'Subscription expired' },
+  trialExpired: { tone: 'danger', kicker: 'Access restricted', title: 'Your free trial expired on 20 Nov 2026', text: 'Your team can\u2019t sign in. Subscribe now to restore access. We keep your data until 15 Dec 2026, then it is deleted permanently.', count: '22', countLabel: 'days to deletion', action: 'Subscribe Now', menu: 'Trial expired' },
   suspended: { tone: 'danger', kicker: 'Account suspended', title: 'Access to the portal is temporarily restricted.', text: 'You\u2019ve added 6 more employees than your plan allows. Add extra seats or delete the additional employees to regain access.', count: '6', countLabel: 'over the limit', action: 'Add Extra Seats', menu: 'Suspended' },
 }
 
 function Board({ scenario, role, loading, fail, banner, onBannerClose, lean }: { scenario: CompanyScenario; role: Exclude<Role, 'employee'>; loading: boolean; fail: Fail; banner: BannerKind; onBannerClose: () => void; lean: boolean }) {
   const d = COMPANY[scenario]
+  const owner = banner !== 'none'
+  const seats: [number, number] = owner && scenario !== 'new' ? [46, 50] : d.seats
   const admin = role === 'admin'
   const team = role === 'manager'
   const user = USERS[role]
@@ -148,152 +150,17 @@ function Board({ scenario, role, loading, fail, banner, onBannerClose, lean }: {
     else if (r.pending === 0 && admin)
       items.push({ id: `done-${r.id}`, sev: 'info', title: `${r.title} is ready to close`, detail: 'Every form is submitted. End the round to publish results.', meta: 'Ready to close', action: 'End Round', onAction: () => setModal({ type: 'end', r }) })
   }
-  const lowN = ls ? ls.cats[0] + ls.cats[1] : 0
+  const lowN = ls ? ls.low5.length : 0
   if (ls && !resErr && lowN > 0)
-    items.push({ id: 'low', sev: 'warning', title: `${lowN} ${team ? (lowN === 1 ? 'person in your teams needs' : 'people in your teams need') : lowN === 1 ? 'employee needs' : 'employees need'} attention`, detail: `They scored below 50% in ${latest.title}.`, meta: 'Results ready', action: `Review ${lowN} ${lowN === 1 ? 'Employee' : 'Employees'}`, onAction: () => jump('co-results') })
-  if (admin && d.seats[0] / d.seats[1] >= 0.9)
-    items.push({ id: 'seats', sev: 'warning', title: 'You are close to your seat limit', detail: `${fmt(d.seats[0])} of ${fmt(d.seats[1])} seats are used. New employees can't be added once you reach it.`, meta: 'Seat limit', action: 'Manage Seats', onAction: () => {} })
+    items.push({ id: 'low', sev: 'warning', title: `${lowN} ${lowN === 1 ? 'employee needs' : 'employees need'} attention`, detail: `They scored below 50% in ${latest.title}.`, meta: 'Results ready', action: `Review ${lowN} ${lowN === 1 ? 'Employee' : 'Employees'}`, onAction: () => jump('co-results') })
+  // the account owner (account banner cases) also sees the seat limit here (Figma "Owner — …" frames)
+  if (admin && owner && seats[0] / seats[1] >= 0.9)
+    items.push({ id: 'seats', sev: 'warning', title: 'Seats almost full', detail: `You are using ${fmt(seats[0])} of ${fmt(seats[1])} seats on your plan.`, meta: 'Seat limit', action: 'Manage seats', onAction: () => {} })
   // only when the Finish Setting Up card is hidden — otherwise the card itself is the reminder
   if (setupOpen && setupHidden)
     items.push({ id: 'setup', sev: 'info', title: 'Finish setting up your company', detail: 'A complete setup keeps rounds running smoothly.', meta: `${setupDone} of ${d.setup.length} done`, action: 'Continue Setup', onAction: () => { setSetupHidden(false); window.setTimeout(() => jump('co-setup'), 50) } })
-  if (admin && rounds.length === 0 && d.completed.length > 0)
-    items.push({ id: 'idle', sev: 'info', title: 'No round is running', detail: `The last round was published on ${latest.published}.`, meta: 'No active rounds', action: 'Start Evaluation Round', onAction: () => {} })
   const rank = { critical: 0, warning: 1, info: 2 }
   items.sort((a, b) => rank[a.sev] - rank[b.sev])
-
-  /* ---------- two balanced columns ----------
-   Main (wide) + side columns that stack cards without gaps and share the same widths on every row. Pinned cards keep
-   their column; "float" cards (joiners, trends, movers, completion) go wherever the two columns end up most even —
-   measured in the browser before paint. The last card of each column stretches, so both columns end on one line.
-   Below xl the columns dissolve (display: contents) and cards follow the priority order of the list. */
-type ColCard = { id: string; col: 'main' | 'side' | 'float'; node: ReactNode }
-/** chart cards whose chart grows to absorb leftover height; they go last in their column */
-const ELASTIC = ['trends', 'completion']
-/** cards that can take a column's leftover height, in this order, each only up to what it can use:
-    the attention list (until every item shows), then the charts (until their max height) */
-const GROW = ['attention', ...ELASTIC, 'results']
-/** how much taller a card can get without showing empty space inside it */
-function capacity(n: HTMLElement): number {
-  const id = n.dataset.card!
-  if (id === 'attention') {
-    const l = n.querySelector<HTMLElement>('[role=list]')
-    return l ? Math.max(0, l.scrollHeight - l.clientHeight) : 0
-  }
-  const chart = n.querySelector<HTMLElement>('[data-chart]')
-  if (!chart) return 0
-  const max = parseFloat(getComputedStyle(chart).maxHeight)
-  return Number.isFinite(max) ? Math.max(0, max - chart.getBoundingClientRect().height) : 160
-}
-/** small cards that always close their column, under the elastic chart (Quick Actions now sits ABOVE Trends, so none) */
-const TAIL: string[] = []
-const ORD = ['order-1', 'order-2', 'order-3', 'order-4', 'order-5', 'order-6', 'order-7', 'order-8', 'order-9', 'order-10', 'order-11', 'order-12']
-function Columns({ cards, balanceKey }: { cards: ColCard[]; balanceKey: string }) {
-  const live = cards.map((c, i) => ({ ...c, order: i })).filter((c) => c.node)
-  const ref = useRef<HTMLDivElement>(null)
-  const [place, setPlace] = useState<Record<string, 'main' | 'side'>>({})
-  // measuring phases: floats rendered in the side column, then in the main column (heights differ by width), then placed
-  const [phase, setPhase] = useState<'side' | 'main' | 'done'>('side')
-  const measuring = phase !== 'done'
-  const hSide = useRef<Record<string, number>>({})
-  const cap = useRef<Record<string, number>>({})
-  const [width, setWidth] = useState(() => window.innerWidth)
-  useEffect(() => {
-    let t = 0
-    const on = () => {
-      window.clearTimeout(t)
-      t = window.setTimeout(() => setWidth(window.innerWidth), 150)
-    }
-    window.addEventListener('resize', on)
-    return () => window.removeEventListener('resize', on)
-  }, [])
-  useLayoutEffect(() => setPhase('side'), [balanceKey, width])
-  useLayoutEffect(() => {
-    if (phase === 'done') return
-    const el = ref.current
-    el?.querySelectorAll<HTMLElement>('[data-card]').forEach((n) => {
-      n.style.height = ''
-      n.style.flexGrow = ''
-      delete n.dataset.grow
-    })
-    if (!el || !matchMedia('(min-width: 1280px)').matches) return setPhase('done')
-    const h: Record<string, number> = {}
-    el.querySelectorAll<HTMLElement>('[data-card]').forEach((n) => (h[n.dataset.card!] = n.getBoundingClientRect().height))
-    if (phase === 'side') {
-      hSide.current = h
-      cap.current = {}
-      el.querySelectorAll<HTMLElement>('[data-card]').forEach((n) => (cap.current[n.dataset.card!] = capacity(n)))
-      return setPhase('main')
-    }
-
-    const hMain = h // floats measured at main width now; pinned cards are the same in both passes
-    const GAP = 24
-    const height = (id: string, col: 'main' | 'side') => (col === 'main' ? hMain[id] : hSide.current[id]) ?? 0
-    const floats = live.filter((c) => c.col === 'float').map((c) => c.id)
-    let best: Record<string, 'main' | 'side'> = {}
-    let bestCost = Infinity
-    for (let m = 0; m < 1 << floats.length; m++) {
-      const pick: Record<string, 'main' | 'side'> = {}
-      floats.forEach((id, i) => (pick[id] = m & (1 << i) ? 'main' : 'side'))
-      const colOfId = (c: ColCard) => (c.col === 'float' ? pick[c.id] : c.col)
-      const sum = (col: 'main' | 'side') => live.filter((c) => colOfId(c) === col).reduce((s, c) => s + height(c.id, col) + GAP, 0)
-      const mainH = sum('main')
-      const sideH = sum('side')
-      const shorter = mainH < sideH ? 'main' : 'side'
-      // the shorter column's growable cards absorb part of the difference; what is left shows as empty space
-      const absorb = live.filter((c) => colOfId(c) === shorter && GROW.includes(c.id)).reduce((s, c) => s + (cap.current[c.id] ?? 0), 0)
-      const cost = Math.max(0, Math.abs(mainH - sideH) - absorb) + (pick.insights === 'side' ? 200 : 0) + (pick.evaluators === 'side' ? 120 : 0)
-      if (cost < bestCost - 1) {
-        bestCost = cost
-        best = pick
-      }
-    }
-    setPlace(best)
-    setPhase('done')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase])
-
-  // once placed: hand each column's leftover height to its growable cards, each only as much as it can use;
-  // anything still left goes to the last card so both columns end on one line
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (phase !== 'done' || !el || !matchMedia('(min-width: 1280px)').matches) return
-    for (const colEl of Array.from(el.children) as HTMLElement[]) {
-      const kids = Array.from(colEl.children) as HTMLElement[]
-      if (!kids.length) continue
-      const used = kids.reduce((s, k) => s + k.getBoundingClientRect().height, 0) + 24 * (kids.length - 1)
-      let left = colEl.getBoundingClientRect().height - used
-      for (const k of kids) {
-        if (left < 1 || !GROW.includes(k.dataset.card!)) continue
-        const extra = Math.min(left, capacity(k))
-        if (extra < 1) continue
-        k.style.height = `${k.getBoundingClientRect().height + extra}px`
-        k.dataset.grow = ''
-        left -= extra
-      }
-      if (left >= 1) {
-        const last = kids[kids.length - 1]
-        last.style.flexGrow = '1'
-        last.dataset.grow = ''
-      }
-    }
-  })
-
-  const arrange = (list: typeof live) => [...list.filter((c) => !ELASTIC.includes(c.id) && !TAIL.includes(c.id)), ...list.filter((c) => ELASTIC.includes(c.id)), ...list.filter((c) => TAIL.includes(c.id))]
-  const colOf = (c: (typeof live)[number]) => (c.col === 'float' ? (phase === 'side' ? 'side' : phase === 'main' ? 'main' : (place[c.id] ?? 'side')) : c.col)
-  const wrap = (c: (typeof live)[number]) => (
-    <div key={c.id} data-card={c.id} className={`${ORD[c.order]} flex min-w-0 flex-col *:flex-1 xl:order-none`}>
-      {c.node}
-    </div>
-  )
-  const col = 'contents xl:flex xl:min-w-0 xl:flex-col xl:gap-6'
-  const render = (list: typeof live) => arrange(list).map(wrap)
-  return (
-    <div ref={ref} className={`flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1.79fr)_minmax(0,1fr)] ${measuring ? 'xl:items-start' : 'xl:items-stretch'}`}>
-      <div className={col}>{render(live.filter((c) => colOf(c) === 'main'))}</div>
-      <div className={col}>{render(live.filter((c) => colOf(c) === 'side'))}</div>
-    </div>
-  )
-}
 
 /* ---------- hero ---------- */
   const formsTotal = rounds.reduce((s, r) => s + r.forms, 0)
@@ -301,34 +168,29 @@ function Columns({ cards, balanceKey }: { cards: ColCard[]; balanceKey: string }
   const pctAll = formsTotal ? Math.round((subTotal / formsTotal) * 100) : 0
   const overdueN = rounds.filter((r) => r.due < 0 && r.pending > 0).length
   const nextOpen = rounds.find((r) => r.due >= 0 && r.pending > 0)
-  const first = rounds[0]
   const summary =
     scenario === 'new'
       ? 'Nothing needs your attention yet. Finish setting up, then start your first evaluation round.'
-      : !first
-        ? latest
-          ? `No rounds are running${team ? ' for your teams' : ''}. Results for ${latest.title} are ready to review.`
-          : 'No rounds are running yet.'
-        : `You have ${items.length || 'no'} item${items.length === 1 ? '' : 's'} that need${items.length === 1 ? 's' : ''} your attention and ${rounds.length} active evaluation round${rounds.length === 1 ? '' : 's'}.` + (d.completed.length === 0 ? ' Results show here once a round closes.' : '')
+      : `You have ${items.length} item${items.length === 1 ? '' : 's'} that need${items.length === 1 ? 's' : ''} your attention and ${rounds.length} active evaluation round${rounds.length === 1 ? '' : 's'}.`
   const critN = items.filter((i) => i.sev === 'critical').length
   const tiles: Tile[] = [
-    { label: 'Needs your attention', value: items.length, suffix: '', hint: items.length ? 'Most urgent first' : 'All clear', dot: critN ? 'var(--color-danger)' : items.some((i) => i.sev === 'warning') ? 'var(--color-warning)' : items.length ? 'var(--color-primary-light)' : 'var(--color-success)', target: 'co-attention' },
-    { label: 'Active rounds', value: rounds.length, suffix: '', hint: !rounds.length ? 'No rounds running' : overdueN ? `${overdueN} overdue · Open in Evaluation Rounds` : 'Open in Evaluation Rounds', dot: !rounds.length ? 'var(--color-light-text)' : overdueN || (nextOpen && nextOpen.due <= 3) ? 'var(--color-danger)' : 'var(--color-primary-light)', target: 'co-rounds' },
-    { label: 'Forms submitted', value: pctAll, suffix: rounds.length ? '%' : '', hint: rounds.length ? `${fmt(subTotal)} of ${fmt(formsTotal)} in active rounds · ${fmt(formsTotal - subTotal)} pending` : 'Appears when a round starts', dot: !rounds.length ? 'var(--color-light-text)' : pctAll >= 80 ? 'var(--color-success)' : pctAll > 50 ? 'var(--color-warning)' : 'var(--color-danger)', target: 'co-rounds', empty: !rounds.length },
+    { label: 'Needs your attention', value: items.length, suffix: '', hint: loading || items.length ? 'Most urgent first' : 'All clear', dot: critN ? 'var(--color-danger)' : items.some((i) => i.sev === 'warning') ? 'var(--color-warning)' : items.length ? 'var(--color-primary-light)' : 'var(--color-success)', target: 'co-attention' },
+    { label: 'Active rounds', value: rounds.length, suffix: '', hint: overdueN ? `${overdueN} overdue · Open in Evaluation Rounds` : 'Open in Evaluation Rounds', dot: !rounds.length ? 'var(--color-light-text)' : overdueN || (nextOpen && nextOpen.due <= 3) ? 'var(--color-danger)' : 'var(--color-primary-light)', target: 'co-rounds' },
+    { label: 'Forms submitted', value: pctAll, suffix: rounds.length ? '%' : '', hint: roundsErr ? 'Could not load' : rounds.length ? `${fmt(subTotal)} of ${fmt(formsTotal)} in active rounds · ${fmt(formsTotal - subTotal)} pending` : scenario === 'new' ? 'Appears when a round starts' : '0 of 0 in active rounds', dot: !rounds.length ? 'var(--color-light-text)' : pctAll >= 80 ? 'var(--color-success)' : pctAll > 50 ? 'var(--color-warning)' : 'var(--color-danger)', target: 'co-rounds', empty: !rounds.length || roundsErr },
   ]
 
   /* ---------- key numbers ---------- */
   const kpis: Kpi[] = team
     ? [
         { label: 'Team members', value: fmt(d.team.members), note: 'vs last month', delta: d.team.delta },
-        { label: 'Total completed rounds', value: fmt(d.completedCount), note: 'with your teams in them' },
-        { label: 'New joiners, 30 days', value: fmt(d.team.newJoiners), note: 'in your teams' },
+        { label: 'Total completed rounds', value: fmt(d.completedCount), note: 'all time', delta: 1 },
+        { label: 'New joiners, 30 days', value: fmt(d.team.newJoiners), note: 'vs previous 30 days', delta: d.team.newJoinersDelta },
       ]
     : [
         { label: 'Total employees', value: fmt(d.employees), note: scenario === 'new' ? 'You are the first one here' : 'vs last month', delta: d.employeesDelta || undefined },
-        { label: 'Total completed rounds', value: fmt(d.completedCount), note: d.completedCount ? 'all time' : 'None yet' },
+        { label: 'Total completed rounds', value: fmt(d.completedCount), note: d.completedCount ? 'all time' : 'None yet', delta: d.completedCount ? 1 : undefined },
         { label: 'New joiners, 30 days', value: fmt(d.newJoiners), note: scenario === 'new' ? 'Including you' : 'vs previous 30 days', delta: d.newJoinersDelta || undefined },
-        { label: 'Seats used', value: `${fmt(d.seats[0])} / ${fmt(d.seats[1])}`, note: d.seats[0] / d.seats[1] >= 0.9 ? 'Close to your plan limit' : 'On your current plan', warn: d.seats[0] / d.seats[1] >= 0.9 },
+        { label: 'Seats used', value: `${fmt(seats[0])} / ${fmt(seats[1])}`, note: seats[0] / seats[1] >= 0.9 ? 'Close to your plan limit' : 'On your current plan', warn: seats[0] / seats[1] >= 0.9 },
       ]
 
   /* ---------- actions ---------- */
@@ -343,7 +205,7 @@ function Columns({ cards, balanceKey }: { cards: ColCard[]; balanceKey: string }
   const actions = {
     remind: (r: RoundVM) => setModal({ type: 'remind', r }),
     edit: (r: RoundVM) => {
-      setDate(offsetToIso(Math.max(r.due, 0) + 7))
+      setDate('')
       setModal({ type: 'edit', r })
     },
     end: (r: RoundVM) => setModal({ type: 'end', r }),
@@ -351,35 +213,17 @@ function Columns({ cards, balanceKey }: { cards: ColCard[]; balanceKey: string }
   }
   /* ---------- ensidoMate insights (generated in production; sample sentences here) ---------- */
   const insights: Insight[] = []
-  if (scenario !== 'new') {
-    const hasQ3 = rounds.some((r) => r.id === 'q3')
-    const has360 = rounds.some((r) => r.id === 'eng360')
+  if (scenario !== 'new' && latest) {
     if (team) {
-      if (has360) insights.push({ tone: 'critical', text: 'Backend Team has submitted the fewest forms in Engineering 360 Feedback, and it closes in 2 days.', link: 'See pending evaluators', target: 'co-evaluators' })
-      if (latest) insights.push({ tone: 'good', text: `Mobile Team has the highest average of your teams (80%) in ${latest.short}.`, link: 'Open results by team', target: 'co-results' })
-      if (d.completed.length >= 2) insights.push({ tone: 'warning', text: `Youssef Nabil and Salma Adel both dropped about 10 points since ${d.completed[1].short}.`, link: 'Review biggest movers', target: 'co-movers' })
+      if (rounds.some((r) => r.id === 'hiring')) insights.push({ tone: 'critical', text: 'Backend Team has submitted the fewest forms in Hiring Panel Feedback, and it closes tomorrow.', link: 'See overdue evaluators', target: 'co-evaluators' })
+      insights.push({ tone: 'good', text: `Mobile Team has the highest average of your teams (80%) in ${latest.title}.`, link: 'Open competency radar', target: 'co-results' })
+      insights.push({ tone: 'warning', text: 'Youssef Nabil and Salma Adel both declined in two rounds in a row.', link: 'Review biggest movers', target: 'co-movers' })
     } else {
-      if (hasQ3) insights.push({ tone: 'critical', text: 'Engineering is 12 points behind the company in Q3 2026 Performance Review completion. 3 evaluators hold 21 of its pending forms.', link: 'See pending evaluators', target: 'co-evaluators' })
-      else if (latest) insights.push({ tone: 'good', text: `${latest.short} closed with 95% participation, the highest in the last six rounds.`, link: 'Open trends', target: 'co-trends' })
-      if (latest) insights.push({ tone: 'good', text: `Customer Success has the highest department average (81%) in ${latest.short}, up 3 points.`, link: 'Open results by department', target: 'co-results' })
-      if (d.completed.length >= 2) insights.push({ tone: 'warning', text: '3 employees declined two rounds in a row, and all three report to the same manager.', link: 'Review biggest movers', target: 'co-movers' })
-      if (!latest && first) insights.push({ tone: 'warning', text: `Your first results arrive when ${first.title} closes on ${first.deadline}. ${first.pct}% of forms are in so far.`, link: 'Open the round', target: 'co-rounds' })
+      if (rounds.some((r) => r.id === 'q3')) insights.push({ tone: 'critical', text: 'Engineering is 12 points behind the company in Q3 2026 Performance Review. 3 evaluators hold 21 of its pending forms.', link: 'See overdue evaluators', target: 'co-evaluators' })
+      insights.push({ tone: 'good', text: 'Customer Focus rose 3 points since Q2 and is now the strongest competency in Customer Success.', link: 'Open competency radar', target: 'co-results' })
+      insights.push({ tone: 'warning', text: '3 employees declined in two rounds in a row, and all three report to the same manager.', link: 'Review biggest movers', target: 'co-movers' })
     }
   }
-
-  const quick: QuickAction[] = team
-    ? [
-        { icon: 'bell', label: 'Remind Evaluators', hint: 'Pending forms in your teams', onClick: () => jump(rounds.length ? 'co-evaluators' : 'co-rounds') },
-        { icon: 'target', label: 'Set a Team Goal', hint: 'Team Goals', onClick: () => {} },
-        { icon: 'chart', label: 'Team Results', hint: 'Latest round by team', onClick: () => jump('co-results') },
-        { icon: 'people', label: 'My Team', hint: `${d.team.members} members`, onClick: () => {} },
-      ]
-    : [
-        { icon: 'people', label: 'Add Employees', hint: `${fmt(d.seats[1] - d.seats[0])} seats left`, onClick: () => {} },
-        { icon: 'clip', label: 'Evaluator Matrices', hint: 'Who evaluates whom', onClick: () => {} },
-        { icon: 'target', label: 'Team Goals', hint: 'Set and track goals', onClick: () => {} },
-        { icon: 'policy', label: 'Policies', hint: 'Company policies', onClick: () => {} },
-      ]
 
   const dateOff = date ? isoToOffset(date) : NaN
   const dateOk = Number.isFinite(dateOff) && dateOff >= 1
@@ -400,89 +244,62 @@ function Columns({ cards, balanceKey }: { cards: ColCard[]; balanceKey: string }
         tiles={tiles}
         kpis={kpis}
         kpiErr={kpiErr}
+        resErr={resErr}
         onRetryKpi={() => setFixed((f) => ({ ...f, kpi: true }))}
         loading={loading}
         jump={jump}
         latest={ls && !resErr ? { avg: ls.avg, short: latest.short, delta: ps ? ls.avg - ps.avg : null, prevShort: d.completed[1]?.short } : null}
       />
 
-      {/* Two independent columns (main + side) with the same widths everywhere, so cards stack without gaps and the
-          gutters line up; the last card of each column stretches so both columns end on one line. Below xl the
-          column wrappers dissolve (display: contents) and every card falls into one column in priority order. */}
-      {/* Proposed layout (UX review): every section has a fixed place, ordered by the job it does.
-          Main: running rounds, ensidoMate insights right under them, who is late, then how it went (results).
-          Side: what needs you (attention, setup) then context (insights, trends; recent joiners for managers). */}
-      <Columns
-        balanceKey={`${scenario}-${role}-${loading}-${rounds.length}-${insights.length}-${setupOpen}-${setupHidden}-${lean}`}
-        cards={lean ? [
-          { id: 'rounds', col: 'main', node: <RoundsCard rounds={rounds} loading={loading} admin={admin} team={team} actions={actions} error={roundsErr} onRetry={() => setFixed((f) => ({ ...f, rounds: true }))} /> },
-          { id: 'attention', col: 'side', node: <AttentionCard items={items} loading={loading} /> },
-          { id: 'insights', col: 'main', node: !loading && insights.length > 0 && <AiInsightsCard insights={insights} source={`From ${[first ? 'your active rounds' : '', latest ? `${latest.short} results` : ''].filter(Boolean).join(' and ')}${team ? ' · your teams only' : ''}`} jump={jump} /> },
-          { id: 'setup', col: 'side', node: admin && !loading && setupOpen && !setupHidden && <SetupCard steps={d.setup} canHide={scenario !== 'new'} onHide={() => setSetupHidden(true)} /> },
-          {
-            id: 'setupLink', col: 'side', node: admin && !loading && setupOpen && setupHidden && (
-              <button type="button" onClick={() => setSetupHidden(false)} className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-primary-light bg-row-hover px-5 py-3.5 text-sm leading-5 font-medium text-primary hover:bg-primary-lighter">
-                Continue Setup ({setupDone} of {d.setup.length}) <Icon name="arrow" size={14} />
-              </button>
-            ),
-          },
-          { id: 'evaluators', col: 'float', node: !loading && !roundsErr && rounds.length > 0 && <OverdueCard people={team ? d.overdue.filter((o) => o.manager === 'Ahmed Fathy') : d.overdue} rounds={rounds} team={team} reminded={evReminded} onRemind={remindEv} onRemindAll={remindAll} /> },
-          { id: 'results', col: 'main', node: <ResultsCard rounds={d.completed} team={team} loading={loading} error={resErr} onRetry={() => setFixed((f) => ({ ...f, res: true }))} /> },
-          { id: 'joiners', col: 'float', node: <JoinersCard joiners={team ? d.teamJoiners : d.joiners} loading={loading} admin={admin} you={user} error={peopleErr} onRetry={() => setFixed((f) => ({ ...f, people: true }))} /> },
-          { id: 'gaps', col: 'side', node: admin && !loading && scenario !== 'new' && <GapsCard gaps={d.gaps} /> },
-          { id: 'movers', col: 'float', node: !loading && d.completed.length >= 2 && <MoversCard up={(team ? MOVERS.team : MOVERS.company).up} down={(team ? MOVERS.team : MOVERS.company).down} from={d.completed[1].short} to={d.completed[0].short} /> },
-          { id: 'completion', col: 'float', node: !loading && !roundsErr && rounds.length > 0 && <CompletionCard key={rounds.map((r) => r.id).join()} rounds={rounds.filter((r) => r.pending > 0).length ? rounds.filter((r) => r.pending > 0) : rounds} team={team} /> },
-          { id: 'quick', col: 'side', node: !loading && scenario !== 'new' && <QuickActionsCard actions={quick} /> },
-          { id: 'trends', col: 'side', node: !loading && scenario !== 'new' && <TrendsCard rows={d.completed.length >= 2 ? (team ? TRENDS.team : TRENDS.company) : []} team={team} /> },
-        ] : [
-          { id: 'rounds', col: 'main', node: <RoundsCard rounds={rounds} loading={loading} admin={admin} team={team} actions={actions} error={roundsErr} onRetry={() => setFixed((f) => ({ ...f, rounds: true }))} /> },
-          { id: 'attention', col: 'side', node: <AttentionCard items={items} loading={loading} /> },
-          { id: 'insights', col: 'float', node: !loading && insights.length > 0 && <AiInsightsCard insights={insights} source={`From ${[first ? 'your active rounds' : '', latest ? `${latest.short} results` : ''].filter(Boolean).join(' and ')}${team ? ' · your teams only' : ''}`} jump={jump} /> },
-          { id: 'results', col: 'main', node: <ResultsCard rounds={d.completed} team={team} loading={loading} error={resErr} onRetry={() => setFixed((f) => ({ ...f, res: true }))} /> },
-          { id: 'setup', col: 'side', node: admin && !loading && setupOpen && !setupHidden && <SetupCard steps={d.setup} canHide={scenario !== 'new'} onHide={() => setSetupHidden(true)} /> },
-          {
-            id: 'setupLink', col: 'side', node: admin && !loading && setupOpen && setupHidden && (
-              <button type="button" onClick={() => setSetupHidden(false)} className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-primary-light bg-row-hover px-5 py-3.5 text-sm leading-5 font-medium text-primary hover:bg-primary-lighter">
-                Continue Setup ({setupDone} of {d.setup.length}) <Icon name="arrow" size={14} />
-              </button>
-            ),
-          },
-          { id: 'joiners', col: 'float', node: <JoinersCard joiners={team ? d.teamJoiners : d.joiners} loading={loading} admin={admin} you={user} error={peopleErr} onRetry={() => setFixed((f) => ({ ...f, people: true }))} /> },
-          { id: 'gaps', col: 'side', node: admin && !loading && scenario !== 'new' && <GapsCard gaps={d.gaps} /> },
-          { id: 'trends', col: 'float', node: !loading && scenario !== 'new' && <TrendsCard rows={d.completed.length >= 2 ? (team ? TRENDS.team : TRENDS.company) : []} team={team} /> },
-          { id: 'movers', col: 'float', node: !loading && d.completed.length >= 2 && <MoversCard up={(team ? MOVERS.team : MOVERS.company).up} down={(team ? MOVERS.team : MOVERS.company).down} from={d.completed[1].short} to={d.completed[0].short} /> },
-          { id: 'evaluators', col: 'main', node: !loading && !roundsErr && rounds.length > 0 && <OverdueCard people={team ? d.overdue.filter((o) => o.manager === 'Ahmed Fathy') : d.overdue} rounds={rounds} team={team} reminded={evReminded} onRemind={remindEv} onRemindAll={remindAll} /> },
-          { id: 'completion', col: 'float', node: !loading && !roundsErr && rounds.length > 0 && <CompletionCard key={rounds.map((r) => r.id).join()} rounds={rounds.filter((r) => r.pending > 0).length ? rounds.filter((r) => r.pending > 0) : rounds} team={team} /> },
-        ]}
-      />
+      {/* Figma layouts (Dashboard Research › Company Dashboard): the main screens, or "Proposed New Sections"
+          (AI insights under the hero, plus overdue evaluators, completion, department averages, setup gaps and movers). */}
+      {lean && !loading && insights.length > 0 && <AiInsightsCard insights={insights} source={`Generated from ${latest.short} results${rounds.length ? ' and active rounds' : ''}${team ? ' · your teams only' : ''}`} jump={jump} />}
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.79fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <RoundsCard rounds={rounds} loading={loading} admin={admin} team={team} actions={actions} error={roundsErr} onRetry={() => setFixed((f) => ({ ...f, rounds: true }))} />
+          {lean && !loading && !roundsErr && rounds.length > 0 && <OverdueCard people={team ? d.overdue.filter((o) => o.manager === 'Ahmed Fathy') : d.overdue} rounds={rounds} team={team} reminded={evReminded} onRemind={remindEv} onRemindAll={remindAll} />}
+          {lean && !loading && !roundsErr && rounds.length > 0 && <CompletionCard rounds={rounds} team={team} />}
+          <ResultsCard rounds={d.completed} team={team} loading={loading} error={resErr} onRetry={() => setFixed((f) => ({ ...f, res: true }))} />
+          {lean && !loading && !resErr && ls && <AvgByUnitCard units={ls.units} avg={ls.avg} round={latest.title} team={team} />}
+        </div>
+        <div className="flex min-w-0 flex-col gap-6">
+          <AttentionCard items={items} loading={loading} />
+          {admin && !loading && setupOpen && !setupHidden && <SetupCard steps={d.setup} canHide={scenario !== 'new'} onHide={() => setSetupHidden(true)} />}
+          {admin && !loading && setupOpen && setupHidden && (
+            <button type="button" onClick={() => setSetupHidden(false)} className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-primary-light bg-row-hover px-5 py-3.5 text-sm leading-5 font-medium text-primary hover:bg-primary-lighter">
+              Continue Setup ({setupDone} of {d.setup.length}) <Icon name="arrow" size={14} />
+            </button>
+          )}
+          {lean && admin && !loading && scenario !== 'new' && <GapsCard gaps={d.gaps} />}
+          <JoinersCard joiners={team ? d.teamJoiners : d.joiners} loading={loading} admin={admin} you={user} error={peopleErr} onRetry={() => setFixed((f) => ({ ...f, people: true }))} />
+          <TrendsCard rows={loading || d.completed.length < 2 ? [] : team ? TRENDS.team : TRENDS.company} team={team} />
+          {lean && !loading && d.completed.length >= 2 && <MoversCard up={(team ? MOVERS.team : MOVERS.company).up} down={(team ? MOVERS.team : MOVERS.company).down} label={MOVERS.label} />}
+        </div>
+      </div>
 
       {/* ---------- dialogs ---------- */}
       {modal?.type === 'remind' && (
-        <Dialog icon="bell" title="Remind Evaluators?" confirm="Send Reminder" onClose={closeModal} onConfirm={() => { setReminded((m) => ({ ...m, [modal.r.id]: 0 })); setModal(null); showToast(`Reminder sent to ${modal.r.evaluators} evaluators.`) }}>
-          We will send a reminder to <b className="font-semibold text-heading">{modal.r.evaluators} evaluators</b>{team ? ' in your teams' : ''} who still have pending forms in {modal.r.title}.
-          {modal.r.reminded && <span className="mt-1.5 block text-xs leading-4 text-light-text">Last reminder was sent {modal.r.reminded}.</span>}
+        <Dialog title="Remind Evaluators?" confirm="Send Reminder" onClose={closeModal} onConfirm={() => { setReminded((m) => ({ ...m, [modal.r.id]: 0 })); setModal(null); showToast(`Reminder sent to ${modal.r.evaluators} evaluators.`) }}>
+          We will send a reminder to {modal.r.evaluators} evaluators{team ? ' in your teams' : ''} with pending forms in {modal.r.title}.
         </Dialog>
       )}
       {modal?.type === 'edit' && (
-        <Dialog icon="clip" title={`Edit ${modal.r.title}`} confirm="Save Changes" disabled={!dateOk} onClose={closeModal} onConfirm={() => { setDeadlines((m) => ({ ...m, [modal.r.id]: dateOff })); setModal(null); showToast(`Deadline updated to ${dayStr(dateOff)}.`) }}>
-          The current deadline for {modal.r.title} is {modal.r.deadline}. Evaluators with pending forms are notified of the new date.
-          <label className="mt-3 flex flex-col gap-1.5">
-            <span className="text-xs leading-4 font-medium text-heading">New deadline</span>
-            <input type="date" value={date} min={offsetToIso(1)} onChange={(e) => setDate(e.target.value)} aria-invalid={!dateOk} className="h-10 rounded-lg border border-border px-3 text-sm text-heading focus:border-primary focus:shadow-focus-ring focus:outline-none" />
-            {!dateOk && <span className="text-xs leading-4 text-danger-dark">Pick a date after today.</span>}
+        <Dialog form title="Edit Deadline" confirm="Save Deadline" disabled={!dateOk} onClose={closeModal} onConfirm={() => { setDeadlines((m) => ({ ...m, [modal.r.id]: dateOff })); setModal(null); showToast(`Deadline updated to ${dayStr(dateOff)}.`) }}>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm leading-5 text-heading">New deadline</span>
+            <input type="date" value={date} min={offsetToIso(1)} onChange={(e) => setDate(e.target.value)} aria-invalid={!!date && !dateOk} placeholder="Pick a date after today" className="h-10 rounded-lg border border-border px-3 text-sm text-heading focus:border-primary focus:shadow-focus-ring focus:outline-none" />
+            {!!date && !dateOk && <span className="text-xs leading-4 text-danger-dark">Pick a date after today.</span>}
           </label>
         </Dialog>
       )}
       {modal?.type === 'end' && (
-        <Dialog icon="alert" tone="warning" title={`End ${modal.r.title} now?`} confirm="End Round" onClose={closeModal} onConfirm={() => { setEnded((m) => ({ ...m, [modal.r.id]: true })); setModal(null); showToast(`${modal.r.title} has ended. Results are being calculated.`) }}>
-          {modal.r.pending > 0
-            ? <>{fmt(modal.r.pending)} forms are still pending. Evaluators can no longer submit, and results are calculated from the {fmt(modal.r.submitted)} submitted forms. This can’t be undone.</>
-            : <>All forms are in. Results are calculated and published to employees. This can’t be undone.</>}
+        <Dialog title={`End Round “${modal.r.title}”`} confirm="End Round" onClose={closeModal} onConfirm={() => { setEnded((m) => ({ ...m, [modal.r.id]: true })); setModal(null); showToast(`${modal.r.title} has ended. Results are being calculated.`) }}>
+          Are you sure you want to end this round now? This will immediately close the round and no further submissions will be accepted.
         </Dialog>
       )}
       {modal?.type === 'cancel' && (
-        <Dialog icon="alert" tone="danger" title={`Cancel ${modal.r.title}?`} confirm="Cancel Round" onClose={closeModal} onConfirm={() => { setEnded((m) => ({ ...m, [modal.r.id]: true })); setModal(null); showToast(`${modal.r.title} was cancelled.`) }}>
-          The round is removed and all {fmt(modal.r.submitted)} submitted forms are discarded. Nobody gets results from it. This can’t be undone.
+        <Dialog title={`Cancel Round “${modal.r.title}”`} cancel="Keep Round" confirm="Cancel Round" onClose={closeModal} onConfirm={() => { setEnded((m) => ({ ...m, [modal.r.id]: true })); setModal(null); showToast(`${modal.r.title} was cancelled.`) }}>
+          Are you sure you want to cancel this round? This action cannot be undone.
         </Dialog>
       )}
       <Toast text={toast} />
@@ -496,7 +313,7 @@ function Columns({ cards, balanceKey }: { cards: ColCard[]; balanceKey: string }
 
 type Tile = { label: string; value: number; suffix: string; hint: string; dot: string; target: string; empty?: boolean }
 type Kpi = { label: string; value: string; note: string; delta?: number; warn?: boolean }
-function CompanyHero({ team, admin, title, subtitle, summary, urgent, tiles, kpis, kpiErr, onRetryKpi, loading, jump, latest }: { team: boolean; admin: boolean; title: string; subtitle: string; summary: string; urgent: boolean; tiles: Tile[]; kpis: Kpi[]; kpiErr: boolean; onRetryKpi: () => void; loading: boolean; jump: (id: string) => void; latest: { avg: number; short: string; delta: number | null; prevShort?: string } | null }) {
+function CompanyHero({ team, admin, title, subtitle, summary, urgent, tiles, kpis, kpiErr, resErr, onRetryKpi, loading, jump, latest }: { team: boolean; admin: boolean; title: string; subtitle: string; summary: string; urgent: boolean; tiles: Tile[]; kpis: Kpi[]; kpiErr: boolean; resErr: boolean; onRetryKpi: () => void; loading: boolean; jump: (id: string) => void; latest: { avg: number; short: string; delta: number | null; prevShort?: string } | null }) {
   const cat = latest ? bandOf(latest.avg) : null
   const tile = 'rise group relative flex cursor-pointer flex-col gap-1.5 rounded-xl border border-grey-200 bg-card px-4 py-3.5 text-left shadow-card transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-primary-light hover:shadow-focus-card'
   return (
@@ -515,7 +332,7 @@ function CompanyHero({ team, admin, title, subtitle, summary, urgent, tiles, kpi
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <p className="rise flex flex-wrap items-center gap-2 text-xs leading-4 text-light-text">
-              Monday, 12 October 2026
+              Monday, 23 November 2026
               {subtitle && <span className="rounded-full border border-grey-200 bg-card px-2 py-0.5 text-2xs leading-3.5 font-medium text-body-text">{subtitle}</span>}
             </p>
             <h2 id="co-hero-title" className="rise text-display leading-9 font-bold text-heading" style={{ animationDelay: '60ms' }}>{title}</h2>
@@ -533,7 +350,7 @@ function CompanyHero({ team, admin, title, subtitle, summary, urgent, tiles, kpi
         </div>
 
         {loading ? (
-          <Skel className="h-11 w-full max-w-180 rounded-lg" />
+          <span className="flex w-fit items-center gap-3 rounded-lg border border-grey-200 bg-card/80 px-4 py-2.5 text-sm leading-5 text-light-text"><span className="size-2 rounded-full bg-grey-200" />Loading your company summary… <Icon name="arrow" size={14} color="var(--color-primary-light)" /></span>
         ) : (
           <button type="button" onClick={() => jump('co-attention')} className="rise group flex w-fit max-w-full cursor-pointer items-center gap-3 rounded-lg border border-grey-200 bg-card/80 px-4 py-2.5 text-left text-sm leading-5 text-heading backdrop-blur-sm transition-colors hover:border-primary-light" style={{ animationDelay: '140ms' }}>
             <span className="relative flex size-2 shrink-0">
@@ -552,8 +369,8 @@ function CompanyHero({ team, admin, title, subtitle, summary, urgent, tiles, kpi
                 <Dot color={loading ? 'var(--color-grey-200)' : t.dot} />
                 {t.label}
               </span>
-              {loading ? <Skel className="my-1 h-7 w-12" /> : <span className="text-3xl leading-9 font-bold text-heading">{t.empty ? '—' : <><CountUp value={t.value} />{t.suffix}</>}</span>}
-              <span className="w-full truncate text-xs leading-4 text-light-text" title={t.hint}>{loading ? 'Loading' : t.hint}</span>
+              <span className="text-3xl leading-9 font-bold text-heading">{loading || t.empty ? '—' : <><CountUp value={t.value} />{t.suffix}</>}</span>
+              <span className="w-full truncate text-xs leading-4 text-light-text" title={t.hint}>{loading ? (t.target === 'co-rounds' && t.label === 'Forms submitted' ? 'Loading' : t.hint) : t.hint}</span>
             </button>
           ))}
           <button type="button" onClick={() => jump('co-results')} className={tile} style={{ animationDelay: '480ms' }}>
@@ -562,7 +379,7 @@ function CompanyHero({ team, admin, title, subtitle, summary, urgent, tiles, kpi
               {latest ? 'Average score · last round' : 'Average score'}
             </span>
             {loading ? (
-              <Skel className="my-1 h-7 w-16" />
+              <span className="text-3xl leading-9 font-bold text-heading">—</span>
             ) : latest && cat ? (
               <span className="flex items-center gap-3">
                 <span className="text-3xl leading-9 font-bold text-heading">{latest.avg}%</span>
@@ -572,7 +389,7 @@ function CompanyHero({ team, admin, title, subtitle, summary, urgent, tiles, kpi
               <span className="text-3xl leading-9 font-bold text-heading">—</span>
             )}
             <span className="text-xs leading-4 text-light-text">
-              {loading ? 'Loading' : latest && cat ? (
+              {loading ? 'Loading' : resErr ? 'Could not load' : latest && cat ? (
                 <>
                   {cat.label}
                   {latest.delta != null && <> · {latest.delta >= 0 ? '+' : ''}{latest.delta.toFixed(1)} pts vs previous round</>}
@@ -588,7 +405,7 @@ function CompanyHero({ team, admin, title, subtitle, summary, urgent, tiles, kpi
         {kpiErr && !loading ? (
           <div role="alert" className="flex flex-wrap items-center gap-3 text-sm leading-5 text-body-text">
             <Icon name="alert" size={18} color="var(--color-danger)" />
-            <span className="flex-1">Could not load the key numbers. The rest of the dashboard is up to date.</span>
+            <span className="flex-1"><b className="font-semibold text-heading">Could Not Load Key Numbers.</b> Something went wrong. Please try again.</span>
             <button type="button" onClick={onRetryKpi} className="h-9 cursor-pointer rounded-lg border border-primary bg-white px-4 text-sm font-medium text-primary hover:bg-body-bg">Try Again</button>
           </div>
         ) : (
@@ -629,9 +446,9 @@ function CompanyControls({ role, rolePicker, scenario, setScenario, loading, rel
     <div role="region" aria-label="Prototype controls" className="fixed right-4 bottom-4 z-40 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2">
       {open && (
         <div className="menu-in flex w-92 max-w-full flex-col items-start gap-3 rounded-lg bg-secondary p-4 text-sm leading-5 text-white shadow-tooltip">
-          <span className="font-medium">Layout (UX review)</span>
+          <span className="font-medium">Layout</span>
           <div role="group" aria-label="Layout" className="flex flex-wrap gap-1 rounded-lg bg-white/10 p-1">
-            {([[true, 'Proposed'], [false, 'Current']] as const).map(([v, l]) => (
+            {([[false, 'Main'], [true, 'Proposed New Sections']] as const).map(([v, l]) => (
               <button key={l} type="button" aria-pressed={lean === v} onClick={() => setLean(v)} className={`h-8 cursor-pointer rounded-md px-3 text-sm font-medium transition-colors ${lean === v ? 'bg-primary text-white' : 'text-primary-light hover:text-white'}`}>{l}</button>
             ))}
           </div>
@@ -744,7 +561,7 @@ function NoAccess() {
   }
   return (
     <section className="flex flex-col items-center gap-3 rounded-xl border border-grey-200 bg-card px-6 py-16 text-center">
-      <span className="flex size-14 items-center justify-center rounded-full border border-grey-200 bg-grey-150"><Icon name="eye" size={24} color="var(--color-light-text)" /></span>
+      <span className="flex size-14 items-center justify-center rounded-full border border-primary-light bg-row-hover"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></svg></span>
       <h2 className="text-lg leading-6.5 font-semibold text-heading">You don’t have access to the Company Dashboard</h2>
       <p className="max-w-110 text-sm leading-5 text-light-text">The Company Dashboard needs the “View Company Dashboard” permission. Ask your Super Admin if you need it.</p>
       <button type="button" onClick={toMy} className="mt-2 h-10 cursor-pointer rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-dark">Go to My Dashboard</button>

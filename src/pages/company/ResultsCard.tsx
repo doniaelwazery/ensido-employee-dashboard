@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BANDS, bandOf, COMPETENCIES, competencyScores, scoreBins, type CompletedRound, type Person, type ResultScope } from '../../data/company'
-import { Card, Empty, Icon, Skel, TextLink } from '../dashboard/shared'
+import { Empty, Icon, Skel, TextLink } from '../dashboard/shared'
 
 
 export function initials(name: string) {
@@ -20,111 +20,185 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   )
 }
 
-/** Latest Round Results: round picker, one calm vertical bar chart (categories or departments), top and low scorers. */
+/** Figma "Consolidated Round Reports" (30680:293): round pills, consolidated notice, five stats, Performance Bands
+    (Bands / Bars / Distribution / Radar) and the Performance Snapshot lists. */
 export function ResultsCard({ rounds, team, loading, error, onRetry }: { rounds: CompletedRound[]; team: boolean; loading: boolean; error: boolean; onRetry: () => void }) {
   const [idx, setIdx] = useState(0)
-  const [view, setView] = useState<'cats' | 'units' | 'dist' | 'comp'>('cats')
+  const [view, setView] = useState<'bands' | 'bars' | 'dist' | 'radar'>('bands')
   const [snap, setSnap] = useState<'top' | 'low' | null>(null)
   const [readySeen, setReadySeen] = useState(false)
-  const round = rounds[Math.min(idx, rounds.length - 1)]
-  const prev = rounds[Math.min(idx, rounds.length - 1) + 1]
+  const [open, setOpen] = useState(true)
+  const i = Math.min(idx, rounds.length - 1)
+  const round = rounds[i]
+  const prev = rounds[i + 1]
   const s = round ? (team ? round.team : round.company) : null
-  const ps = prev ? (team ? prev.team : prev.company) : null
-  const unitWord = team ? 'Team' : 'Department'
-
-  const picker = !loading && !error && rounds.length > 0 && (
-    <label className="flex items-center gap-2 text-xs leading-4 text-light-text">
-      <span className="sr-only">Round</span>
-      <select value={idx} onChange={(e) => setIdx(Number(e.target.value))} className="h-9 cursor-pointer rounded-lg border border-border bg-white px-3 pr-8 text-sm leading-5 font-medium text-heading">
-        {rounds.map((r, i) => <option key={r.id} value={i}>{r.title}</option>)}
-      </select>
-    </label>
-  )
+  const scope = team ? ' · your teams only' : ''
 
   return (
-    <Card
-      id="co-results"
-      busy={loading}
-      title="Latest Round Results"
-      sub={round && !loading && !error ? `Published ${round.published} · covered ${round.covered}${team ? ' · your teams only' : ''}` : undefined}
-      aside={picker}
-      gap="gap-5"
-    >
+    <section id="co-results" aria-labelledby="co-results-title" aria-busy={loading} className="flex min-w-0 scroll-mt-20 flex-col gap-5 rounded-xl border border-grey-200 bg-card p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h3 id="co-results-title" className="text-base leading-6 font-semibold text-heading">Consolidated Round Reports</h3>
+          {round && !loading && !error && <span className="text-xs leading-4 text-light-text">Published {round.published}{scope}</span>}
+        </div>
+        {round && !loading && !error && (
+          <div className="flex items-center gap-3">
+            <TextLink arrow>Open Full Results</TextLink>
+            <button type="button" aria-expanded={open} aria-label={open ? 'Collapse results' : 'Expand results'} onClick={() => setOpen(!open)} className="flex size-8 cursor-pointer items-center justify-center rounded-lg border border-grey-200 bg-white text-body-text hover:border-primary-light">
+              <Icon name="down" size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
+        )}
+      </div>
+
       {loading ? (
-        <div className="flex flex-col gap-5">
-          <Skel className="h-72 rounded-lg" />
-          <div className="grid gap-4 md:grid-cols-2">{[0, 1].map((i) => <Skel key={i} className="h-72 rounded-xl" />)}</div>
+        <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-5 gap-3">{[0, 1, 2, 3, 4].map((k) => <Skel key={k} className="h-14 rounded-lg" />)}</div>
+          <Skel className="h-4 rounded-full" />
+          <Skel className="h-56 rounded-lg" />
         </div>
       ) : error ? (
-        <div role="alert">
-          <Empty icon="alert" tone="grey" title="Could Not Load Round Results" text="Something went wrong while loading the results. The rest of the dashboard is still up to date.">
-            <button type="button" onClick={onRetry} className="mt-2 h-9 cursor-pointer rounded-lg border border-primary bg-white px-4 text-sm font-medium text-primary hover:bg-body-bg">Try Again</button>
-          </Empty>
+        <div role="alert" className="flex flex-col items-center gap-2 rounded-lg bg-danger-bg px-4 py-8 text-center">
+          <span className="flex size-10 items-center justify-center rounded-full border border-danger-stroke bg-white"><Icon name="alert" size={18} color="var(--color-danger)" /></span>
+          <p className="text-sm leading-5 font-semibold text-heading">Could Not Load Round Results</p>
+          <p className="text-xs-plus leading-4.5 text-light-text">Something went wrong. Please try again.</p>
+          <button type="button" onClick={onRetry} className="mt-1 h-8 cursor-pointer rounded-lg border border-primary bg-white px-3.5 text-xs-plus font-medium text-primary hover:bg-row-hover">Try Again</button>
         </div>
       ) : !round || !s ? (
-        <Empty icon="chart" title="No Completed Rounds Yet" text="When your first round closes, its score bands, department averages and top performers appear here." />
-      ) : (
-        <div className="flex flex-1 flex-col gap-5">
-          {idx === 0 && !readySeen && (
-            <div role="status" className="flex items-center gap-3 rounded-lg border border-success-stroke bg-success-bg px-4 py-2.5 text-sm leading-5 text-success-dark">
-              <Icon name="check" size={16} sw={2.6} color="var(--color-success)" />
-              <span className="flex-1">Results for {round.title} are published and shared with employees.</span>
-              <button type="button" aria-label="Dismiss" onClick={() => setReadySeen(true)} className="flex size-7 cursor-pointer items-center justify-center rounded-md hover:bg-white/60"><Icon name="close" size={14} /></button>
+        <div className="flex flex-col items-center gap-2 rounded-lg bg-grey-light px-4 py-10 text-center">
+          <span className="empty-icon flex size-12 items-center justify-center rounded-full border border-grey-200 bg-white text-primary-light"><Icon name="chart" size={22} color="var(--color-primary)" /></span>
+          <p className="text-sm leading-5 font-semibold text-heading">No Consolidated Rounds Yet</p>
+          <p className="max-w-90 text-xs-plus leading-4.5 text-light-text">When a round is consolidated, its performance snapshot and performance bands will appear here.</p>
+        </div>
+      ) : open ? (
+        <>
+          <div role="tablist" aria-label="Consolidated rounds" className="flex flex-wrap gap-2">
+            {rounds.map((r, k) => (
+              <button key={r.id} type="button" role="tab" aria-selected={k === i} onClick={() => setIdx(k)} className={`h-9 cursor-pointer rounded-full border px-4 text-xs-plus font-medium transition-colors ${k === i ? 'border-primary-light bg-row-hover text-primary' : 'border-grey-200 bg-white text-heading hover:border-primary-light'}`}>{r.title}</button>
+            ))}
+          </div>
+
+          {i === 0 && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-success-stroke bg-success-bg px-4 py-3">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-success"><Icon name="check" size={14} sw={3} color="var(--color-white)" /></span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-sm leading-5 font-semibold text-heading">“{round.title}” Round Consolidated Successfully!</span>
+                <span className="text-xs leading-4 text-body-text">Participants Count: {s.participants} employees · Published {round.published}{scope}</span>
+              </span>
+              <button type="button" className="h-8 cursor-pointer rounded-lg border border-primary bg-white px-3.5 text-xs-plus font-medium text-primary hover:bg-row-hover">View Details</button>
             </div>
           )}
-          <div className="flex min-w-0 flex-1 flex-col gap-4 rounded-xl border border-grey-200 p-5">
+          {i === 0 && !readySeen && (
+            <div role="status" className="flex items-center gap-3 rounded-lg border border-success-stroke bg-success-bg px-4 py-2.5 text-xs-plus leading-4.5 font-medium text-success-dark">
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-success"><Icon name="check" size={11} sw={3} color="var(--color-white)" /></span>
+              <span className="flex-1">Results for {round.title} are ready.</span>
+              <button type="button" aria-label="Dismiss" onClick={() => setReadySeen(true)} className="flex size-6 cursor-pointer items-center justify-center rounded-md hover:bg-white/60"><Icon name="close" size={13} /></button>
+            </div>
+          )}
+
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {[['Participants', String(s.participants)], ['Average', `${s.avg}%`], ['Median', `${s.median}%`], ['Highest', `${s.high}%`], ['Lowest', `${s.low}%`]].map(([k, v]) => (
+              <div key={k} className="flex flex-col-reverse gap-0.5 rounded-lg border border-grey-200 px-3 py-2">
+                <dd className="text-lg leading-6.5 font-semibold text-heading">{v}</dd>
+                <dt className="text-2xs leading-3.5 text-light-text">{k}</dt>
+              </div>
+            ))}
+          </dl>
+
+          <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-sm leading-5 font-semibold text-heading">{{ cats: 'Score Bands', units: `Average Score by ${unitWord}`, dist: 'Score Distribution', comp: 'Competency Averages' }[view]}</span>
-              <div role="group" aria-label="Chart" className="flex gap-0.5 rounded-lg bg-grey-150 p-0.5">
-                {([['cats', 'Bands'], ['units', `By ${unitWord}`], ['dist', 'Distribution'], ['comp', 'Competencies']] as const).map(([k, l]) => (
-                  <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`h-7 cursor-pointer rounded-md px-3 text-xs font-medium transition-colors ${view === k ? 'bg-white text-primary shadow-card' : 'text-light-text hover:text-body-text'}`}>{l}</button>
+              <span className="text-sm leading-5 font-semibold text-heading">Performance Bands</span>
+              <div role="group" aria-label="Chart" className="flex gap-0.5 rounded-lg border border-grey-200 p-0.5">
+                {([['bands', 'Bands'], ['bars', 'Bars'], ['dist', 'Distribution'], ['radar', 'Radar']] as const).map(([k, l]) => (
+                  <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`h-7 cursor-pointer rounded-md px-3 text-xs font-medium transition-colors ${view === k ? 'bg-row-hover text-primary' : 'text-light-text hover:text-body-text'}`}>{l}</button>
                 ))}
               </div>
             </div>
-            {view === 'dist' ? (
+            {view === 'bands' ? (
+              <BandStrip key={`b-${round.id}-${team}`} s={s} />
+            ) : view === 'bars' ? (
+              <Bars key={`c-${round.id}-${team}`} label={`People per performance band in ${round.title}`} max={Math.max(...s.cats)} items={BANDS.map((b, k) => ({ key: b.key, value: s.cats[k], top: String(s.cats[k]), name: b.label, range: b.range, color: b.color }))} />
+            ) : view === 'dist' ? (
               <DistChart key={`d-${round.id}-${team}`} s={s} title={round.title} />
-            ) : view === 'comp' ? (
-              <CompChart key={`k-${round.id}-${team}`} idx={Math.min(idx, rounds.length - 1)} team={team} prevShort={prev?.short} />
-            ) : view === 'cats' ? (
-              <Bars
-                key={`c-${round.id}-${team}`}
-                label={`People per score band in ${round.title}`}
-                max={Math.max(...s.cats)}
-                items={BANDS.map((b, i) => ({ key: b.key, value: s.cats[i], top: String(s.cats[i]), name: b.label, range: b.range, color: b.color }))}
-              />
             ) : (
-              <Bars
-                key={`u-${round.id}-${team}`}
-                label={`Average score by ${unitWord.toLowerCase()} in ${round.title}`}
-                max={100}
-                items={[...s.units].sort((a, b) => b[1] - a[1]).map(([n, v]) => ({ key: n, value: v, top: `${v}%`, name: n, range: bandOf(v).label, color: bandOf(v).color }))}
-              />
+              <Radar key={`r-${round.id}-${team}`} idx={i} team={team} prevShort={prev?.short} />
             )}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-grey-200 pt-3.5 text-xs leading-4 text-light-text">
-              <span className="flex items-baseline gap-1.5">
-                <span className="text-display-sm leading-7 font-bold text-heading">{s.avg}%</span>
-                {team ? 'team average' : 'company average'}
-              </span>
-              {ps && (
-                <span className="inline-flex items-center gap-1 font-medium" style={{ color: s.avg >= ps.avg ? 'var(--color-success-dark)' : 'var(--color-danger-dark)' }}>
-                  <Icon name="up" size={12} sw={2.6} className={s.avg >= ps.avg ? '' : 'rotate-180'} />
-                  {s.avg >= ps.avg ? '+' : ''}{(s.avg - ps.avg).toFixed(1)} pts vs {prev.short}
-                </span>
-              )}
-              <span className="ml-auto">{s.participants} evaluated · median {s.median}% · highest {s.high}% · lowest {s.low}%</span>
-            </div>
           </div>
 
-          {/* PM proposal: two tinted lists side by side under the chart */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <PeopleList title="Top Performers" people={s.top} tone="good" onSeeAll={() => setSnap('top')} />
-            <PeopleList title="Need Attention" people={s.low5} tone="bad" onSeeAll={() => setSnap('low')} />
+          <div className="flex flex-col gap-3">
+            <div className="flex items-start justify-between gap-3">
+              <span className="flex flex-col">
+                <span className="text-sm leading-5 font-semibold text-heading">Performance Snapshot</span>
+                <span className="text-xs leading-4 text-light-text">Highlights your top performers and identifies employees who need additional support.</span>
+              </span>
+              <button type="button" aria-label="Open Performance Snapshot" onClick={() => setSnap('top')} className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-grey-200 bg-white text-body-text hover:border-primary-light">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <PeopleList title="Top Performers" people={s.top} tone="good" onSeeAll={() => setSnap('top')} />
+              <PeopleList title="Need Attention" people={s.low5} tone="bad" onSeeAll={() => setSnap('low')} />
+            </div>
           </div>
-          <TextLink arrow>Open Full Results</TextLink>
           {snap && <SnapshotDrawer s={s} roundTitle={round.title} tab={snap} setTab={setSnap} onClose={() => setSnap(null)} />}
-        </div>
-      )}
-    </Card>
+        </>
+      ) : null}
+    </section>
+  )
+}
+
+/** Figma "Bands": one stacked bar (best band first) + a two-column legend with people and share. */
+function BandStrip({ s }: { s: ResultScope }) {
+  const total = s.cats.reduce((a, b) => a + b, 0) || 1
+  const order = [...BANDS.map((b, k) => ({ ...b, n: s.cats[k] }))].reverse()
+  return (
+    <div className="flex flex-col gap-3">
+      <div role="img" aria-label={order.map((b) => `${b.label} ${b.n}`).join(', ')} className="flex h-4 w-full gap-0.5 overflow-hidden rounded-full">
+        {order.filter((b) => b.n > 0).map((b) => <span key={b.key} className="fill-x h-full" style={{ width: `${(b.n / total) * 100}%`, background: b.color }} title={`${b.label}: ${b.n}`} />)}
+      </div>
+      <div className="grid grid-cols-1 gap-x-8 gap-y-2 sm:grid-cols-2">
+        {order.map((b) => (
+          <div key={b.key} className="flex items-center gap-2 text-xs leading-4">
+            <span className="size-2.5 shrink-0 rounded-sm" style={{ background: b.color }} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-heading">{b.label}</span>
+              <span className="text-2xs leading-3.5 text-light-text">{b.range}</span>
+            </span>
+            <span className="font-semibold text-heading">{b.n}</span>
+            <span className="w-9 text-right text-light-text">{Math.round((b.n / total) * 100)}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Figma "Radar": competency averages of this round over the previous one. */
+function Radar({ idx, team, prevShort }: { idx: number; team: boolean; prevShort?: string }) {
+  const { cur, prev } = competencyScores(idx, team)
+  const n = COMPETENCIES.length, R = 92, cx = 150, cy = 120
+  const pt = (k: number, v: number) => {
+    const a = (Math.PI * 2 * k) / n - Math.PI / 2
+    return [cx + Math.cos(a) * R * (v / 100), cy + Math.sin(a) * R * (v / 100)]
+  }
+  const poly = (vals: number[]) => vals.map((v, k) => pt(k, v).map((c) => c.toFixed(1)).join(',')).join(' ')
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <svg role="img" aria-label={`Competency averages: ${COMPETENCIES.map((c, k) => `${c} ${cur[k]}%`).join(', ')}`} viewBox="0 0 300 240" className="h-64 w-full max-w-120 overflow-visible">
+        {[25, 50, 75, 100].map((g) => <polygon key={g} points={poly(Array(n).fill(g))} fill="none" stroke="var(--color-grey-200)" />)}
+        {COMPETENCIES.map((_, k) => { const [x, y] = pt(k, 100); return <line key={k} x1={cx} y1={cy} x2={x} y2={y} stroke="var(--color-grey-200)" /> })}
+        {prev && <polygon points={poly(prev)} fill="none" stroke="var(--color-primary-light)" strokeDasharray="4 3" strokeWidth="1.5" />}
+        <polygon className="rd-fill" points={poly(cur)} fill="color-mix(in srgb, var(--color-primary) 18%, transparent)" stroke="var(--color-primary)" strokeWidth="2" />
+        {COMPETENCIES.map((c, k) => {
+          const [x, y] = pt(k, 122)
+          return <text key={c} x={x} y={y} textAnchor={Math.abs(x - cx) < 8 ? 'middle' : x > cx ? 'start' : 'end'} dominantBaseline="middle" fontSize="9" fill="var(--color-body-text)">{c.length > 18 ? c.split(' ')[0] : c} <tspan fontWeight="600" fill="var(--color-primary)">{cur[k]}</tspan></text>
+        })}
+      </svg>
+      <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs leading-4 text-body-text">
+        <span className="flex items-center gap-2"><span className="h-0.5 w-4 rounded bg-primary" />This round</span>
+        {prev && <span className="flex items-center gap-2"><span className="h-0 w-4 border-t-2 border-dashed border-primary-light" />{prevShort ?? 'Previous round'}</span>}
+      </div>
+    </div>
   )
 }
 
@@ -162,28 +236,29 @@ function PeopleList({ title, people, tone, onSeeAll }: { title: string; people: 
       : { dot: 'var(--color-danger)', fg: 'var(--color-danger-dark)', bg: 'var(--color-danger-bg)', stroke: 'var(--color-danger-stroke)' }
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-xl border p-3.5" style={{ background: c.bg, borderColor: c.stroke }}>
-      <div className="flex items-center justify-between gap-2 px-2 pb-1.5">
-        <h4 className="flex items-center gap-2 text-[15px] leading-5.5 font-semibold text-heading">
+      <div className="flex items-center justify-between gap-2 px-1 pb-1.5">
+        <h4 className="flex items-center gap-2 text-sm leading-5 font-semibold text-heading">
           <span className="size-2 rounded-full" style={{ background: c.dot }} />
           {title}
         </h4>
-        {people.length > 0 && <TextLink className="text-xs-plus" onClick={onSeeAll}>See All</TextLink>}
+        {people.length > 0 && (
+          <button type="button" onClick={onSeeAll} className="inline-flex cursor-pointer items-center gap-1.5 text-xs-plus font-medium text-primary hover:text-primary-dark">
+            <Icon name="info" size={14} color="var(--color-light-text)" /> See All ({people.length})
+          </button>
+        )}
       </div>
       {people.length === 0 ? (
-        <p className="px-2 py-3 text-xs-plus leading-4.5 text-light-text">{tone === 'bad' ? 'Nobody scored below 50% in this round.' : 'No scores yet.'}</p>
+        <p className="px-1 py-3 text-xs-plus leading-4.5 text-light-text">{tone === 'bad' ? 'No participants recorded scores within the low-performance range.' : 'No scores yet.'}</p>
       ) : (
-        people.slice(0, 5).map((p, i) => (
-          <a key={p.name} href="#" onClick={(e) => e.preventDefault()} className="flex items-center gap-2.5 rounded-lg p-2 transition-colors hover:bg-card">
-            <span className="w-4.5 shrink-0 text-center text-xs leading-4 font-semibold text-light-text">{i + 1}</span>
-            <span className="rounded-full border border-black/10"><Avatar name={p.name} size={34} /></span>
+        people.slice(0, 4).map((p, i) => (
+          <a key={p.name} href="#" onClick={(e) => e.preventDefault()} className="flex items-center gap-2.5 rounded-lg p-1.5 transition-colors hover:bg-card">
+            <span className="w-4 shrink-0 text-center text-xs leading-4 text-light-text">{i + 1}</span>
+            <span className="rounded-full border-2 border-white"><Avatar name={p.name} size={30} /></span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-sm leading-5 font-medium text-heading" title={p.name}>{p.name}</span>
-              <span className="truncate text-xs leading-4 text-light-text">{p.job} · {p.evaluators} evaluators</span>
+              <span className="truncate text-xs leading-4 text-light-text" title={p.job}>{p.job} · {p.evaluators} evaluators</span>
             </span>
-            <span className="flex flex-col items-end">
-              <span className="text-sm leading-5 font-bold tabular-nums" style={{ color: bandOf(p.score).color }}>{p.score}%</span>
-              <span className="text-3xs leading-3 font-medium whitespace-nowrap" style={{ color: bandOf(p.score).color }}>{bandOf(p.score).label}</span>
-            </span>
+            <span className="text-sm leading-5 font-semibold tabular-nums" style={{ color: c.fg }}>{p.score}%</span>
           </a>
         ))
       )}
@@ -243,45 +318,6 @@ function DistChart({ s, title }: { s: ResultScope; title: string }) {
   )
 }
 
-/* ---------- Competency averages: this round vs the previous one (PM radar, as calm vertical bars) ---------- */
-function CompChart({ idx, team, prevShort }: { idx: number; team: boolean; prevShort?: string }) {
-  const { cur, prev } = competencyScores(idx, team)
-  return (
-    <div role="img" aria-label={`Competency averages: ${COMPETENCIES.map((c, i) => `${c} ${cur[i]}%${prev ? ` (was ${prev[i]}%)` : ''}`).join(', ')}`} className="flex flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs leading-4 text-body-text">
-        <span className="flex items-center gap-2"><span className="size-2.5 rounded-sm bg-primary" />This round</span>
-        {prev && <span className="flex items-center gap-2"><span className="size-2.5 rounded-sm bg-primary-light/60" />{prevShort ?? 'Previous round'}</span>}
-      </div>
-      <div data-chart className="relative max-h-88 min-h-48 flex-1">
-        {[0, 25, 50, 75, 100].map((g) => <span key={g} aria-hidden="true" className="absolute inset-x-0 border-t border-dashed border-grey-200" style={{ bottom: `${g}%` }} />)}
-        <div className="absolute inset-0 flex items-end gap-2 px-1 sm:gap-3">
-          {COMPETENCIES.map((c, i) => (
-            <div key={c} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-              <span className="mb-1 text-xs leading-4 font-semibold text-heading">{cur[i]}%</span>
-              <div className="flex h-full max-h-[82%] w-full max-w-16 items-end justify-center gap-0.5" style={{ height: '82%' }}>
-                {prev && <span className="grow-y block w-full rounded-t-md bg-primary-light/60" title={`${prevShort}: ${prev[i]}%`} style={{ height: `${prev[i]}%`, animationDelay: `${i * 50}ms` }} />}
-                <span className="grow-y block w-full rounded-t-md bg-primary" title={`This round: ${cur[i]}%`} style={{ height: `${cur[i]}%`, animationDelay: `${i * 50 + 30}ms` }} />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="flex gap-2 px-1 sm:gap-3">
-        {COMPETENCIES.map((c, i) => {
-          const d = prev ? cur[i] - prev[i] : null
-          return (
-            <div key={c} className="flex min-w-0 flex-1 flex-col items-center text-center">
-              <span className="line-clamp-2 text-2xs leading-3.5 font-medium text-body-text" title={c}>{c}</span>
-              {d != null && <span className="text-3xs leading-3 font-medium" style={{ color: d >= 0 ? 'var(--color-success-dark)' : 'var(--color-danger-dark)' }}>{d >= 0 ? '+' : ''}{d} pts</span>}
-            </div>
-          )
-        })}
-      </div>
-      <p className="text-2xs leading-3.5 text-light-text">Average score per competency across everyone evaluated, compared with the previous round.</p>
-    </div>
-  )
-}
-
 /* ---------- Performance Snapshot drawer (See All): Top Performers / Need Attention tabs ---------- */
 function SnapshotDrawer({ s, roundTitle, tab, setTab, onClose }: { s: ResultScope; roundTitle: string; tab: 'top' | 'low'; setTab: (t: 'top' | 'low') => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -296,8 +332,8 @@ function SnapshotDrawer({ s, roundTitle, tab, setTab, onClose }: { s: ResultScop
     }
   }, [onClose])
   const tabs = [
-    { k: 'top' as const, label: 'Top Performers', people: s.top, tip: 'The highest consolidated scores in this round.' },
-    { k: 'low' as const, label: 'Need Attention', people: s.low5, tip: 'Scored below 50% (Developing or Unsatisfactory). Worth a check-in with their manager.' },
+    { k: 'top' as const, label: 'Top Performers', people: s.top, tip: `This section displays the top ${s.top.length} scores falling within the configured top performers range (> 75%).` },
+    { k: 'low' as const, label: 'Need Attention', people: s.low5, tip: `This section displays the lowest ${Math.max(s.low5.length, 5)} scores falling within the configured Need Attention range (< 55%).` },
   ]
   const cur = tabs.find((t) => t.k === tab)!
   // portal: card wrappers animate with transforms, which would trap a fixed-position drawer inside the card
@@ -308,7 +344,7 @@ function SnapshotDrawer({ s, roundTitle, tab, setTab, onClose }: { s: ResultScop
         <div className="flex items-start justify-between gap-4 border-b border-grey-200 px-6 pt-6 pb-4">
           <div className="flex min-w-0 flex-col gap-1">
             <h2 id="snap-title" className="text-lg leading-6.5 font-semibold text-heading">Performance Snapshot</h2>
-            <p className="text-xs leading-4 text-light-text">{roundTitle} · {s.participants} participants</p>
+            <p className="text-xs leading-4 text-light-text">{roundTitle}</p>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className="flex size-9 cursor-pointer items-center justify-center rounded-lg text-light-text hover:bg-grey-light"><Icon name="close" /></button>
         </div>
@@ -322,7 +358,7 @@ function SnapshotDrawer({ s, roundTitle, tab, setTab, onClose }: { s: ResultScop
         <div role="tabpanel" className="thin-scroll flex flex-1 flex-col gap-1 overflow-y-auto px-4 py-4">
           <p className="px-2 pb-2 text-xs leading-4 text-light-text">{cur.tip}</p>
           {cur.people.length === 0 ? (
-            <Empty icon="check" title={cur.k === 'low' ? 'Nobody Needs Attention' : 'No Scores Yet'} text={cur.k === 'low' ? 'Nobody scored below 50% in this round.' : 'Scores appear once the round is consolidated.'} />
+            <Empty icon="check" title={cur.k === 'low' ? 'No Critical Attention Needed' : 'No Scores Yet'} text={cur.k === 'low' ? 'Fantastic news! No participants recorded scores within the low-performance range for this round.' : 'Scores appear once the round is consolidated.'} />
           ) : (
             cur.people.map((p, i) => (
               <a key={p.name} href="#" onClick={(e) => e.preventDefault()} className="flex items-center gap-3 rounded-lg p-2.5 transition-colors hover:bg-row-hover">
@@ -330,17 +366,13 @@ function SnapshotDrawer({ s, roundTitle, tab, setTab, onClose }: { s: ResultScop
                 <Avatar name={p.name} size={38} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm leading-5 font-medium text-heading" title={p.name}>{p.name}</span>
-                  <span className="truncate text-xs leading-4 text-light-text">{p.job} · {p.unit} · {p.evaluators} evaluators</span>
+                  <span className="truncate text-xs leading-4 text-light-text">{p.job} · {p.evaluators} evaluators</span>
                 </span>
-                <span className="flex flex-col items-end">
-                  <span className="text-base leading-6 font-bold tabular-nums" style={{ color: bandOf(p.score).color }}>{p.score}%</span>
-                  <span className="text-3xs leading-3 font-medium whitespace-nowrap" style={{ color: bandOf(p.score).color }}>{bandOf(p.score).label}</span>
-                </span>
+                <span className="text-sm leading-5 font-semibold tabular-nums" style={{ color: cur.k === 'top' ? 'var(--color-success-dark)' : 'var(--color-danger-dark)' }}>{p.score}%</span>
               </a>
             ))
           )}
         </div>
-        <div className="border-t border-grey-200 px-6 py-4"><TextLink arrow>Open Full Results</TextLink></div>
       </div>
     </div>,
     document.body,

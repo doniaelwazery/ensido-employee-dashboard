@@ -41,7 +41,7 @@ export function RoundsCard({ rounds, loading, admin, team, actions, error, onRet
   const formsTotal = rounds.reduce((s, r) => s + r.forms, 0)
   const subTotal = rounds.reduce((s, r) => s + r.submitted, 0)
   const pctAll = formsTotal ? (subTotal / formsTotal) * 100 : 0
-  const sub = loading ? 'Loading rounds' : error ? 'Rounds could not load' : team ? 'Rounds that include your teams, most urgent first.' : 'Every running round in the company, most urgent first.'
+  const sub = team ? 'Rounds that include your teams, most urgent first.' : 'Every running round in the company, most urgent first.'
 
   return (
     <section id="co-rounds" aria-labelledby="co-rounds-title" aria-busy={loading} className="flex min-w-0 scroll-mt-20 flex-col overflow-hidden rounded-panel border border-primary-light bg-card shadow-focus-card">
@@ -51,7 +51,7 @@ export function RoundsCard({ rounds, loading, admin, team, actions, error, onRet
           <span className="flex min-w-0 flex-col">
             <span className="flex flex-wrap items-center gap-2">
               <h3 id="co-rounds-title" className="text-lg leading-6.5 font-bold text-heading">Active Evaluation Rounds</h3>
-              {!loading && !error && <span className="rounded-full bg-primary px-2 py-0.5 text-xs leading-4 font-medium text-white">{rounds.length} running</span>}
+              <span className="rounded-full bg-primary px-2 py-0.5 text-xs leading-4 font-medium text-white">{loading ? 0 : rounds.length} running</span>
             </span>
             <span className="text-xs-plus leading-4.5 text-light-text">{sub}</span>
           </span>
@@ -67,7 +67,7 @@ export function RoundsCard({ rounds, loading, admin, team, actions, error, onRet
                 </span>
               </span>
             )}
-            <TextLink>View All Rounds</TextLink>
+            <TextLink>{rounds.length > 3 ? `View All ${rounds.length} Rounds` : 'View All Rounds'}</TextLink>
           </div>
         )}
       </div>
@@ -76,10 +76,11 @@ export function RoundsCard({ rounds, loading, admin, team, actions, error, onRet
         {loading ? (
           [0, 1, 2].map((i) => <Skel key={i} className={`${i ? 'h-21' : 'h-44'} rounded-lg`} />)
         ) : error ? (
-          <div role="alert">
-            <Empty icon="alert" tone="grey" title="Could Not Load Active Rounds" text="Something went wrong. Please try again. The rest of the dashboard is still up to date.">
-              <button type="button" onClick={onRetry} className="mt-2 h-9 cursor-pointer rounded-lg border border-primary bg-white px-4 text-sm font-medium text-primary hover:bg-body-bg">Try Again</button>
-            </Empty>
+          <div role="alert" className="flex flex-col items-center gap-2 rounded-lg bg-danger-bg px-4 py-8 text-center">
+            <span className="flex size-10 items-center justify-center rounded-full border border-danger-stroke bg-white"><Icon name="alert" size={18} color="var(--color-danger)" /></span>
+            <p className="text-sm leading-5 font-semibold text-heading">Could Not Load Active Rounds</p>
+            <p className="text-xs-plus leading-4.5 text-light-text">Something went wrong. Please try again.</p>
+            <button type="button" onClick={onRetry} className="mt-1 h-8 cursor-pointer rounded-lg border border-grey-200 bg-white px-3.5 text-xs-plus font-medium text-heading hover:border-primary-light">Try Again</button>
           </div>
         ) : !spot ? (
           <Empty icon="clip" title="No Active Rounds" text={admin ? 'Start a round to collect evaluations from your teams. Its progress will show here.' : 'No running round includes your teams right now. When one opens, its progress shows here.'}>
@@ -104,6 +105,8 @@ export function RoundsCard({ rounds, loading, admin, team, actions, error, onRet
   )
 }
 
+/** Figma: bars of rounds due within 3 days are red, the rest primary, all submitted green */
+const urgencyColor = (r: RoundVM) => (r.pending === 0 ? 'var(--color-success)' : r.due <= 3 ? 'var(--color-danger)' : 'var(--color-primary)')
 const days = (d: number) => `${d} day${d === 1 ? '' : 's'}`
 
 function Spotlight({ r, admin, actions }: { r: RoundVM; admin: boolean; actions: RoundActions }) {
@@ -134,7 +137,7 @@ function Spotlight({ r, admin, actions }: { r: RoundVM; admin: boolean; actions:
           </span>
           <span className="text-lg leading-6.5 font-bold text-heading">{r.title}</span>
           <span className="text-xs-plus leading-4.5 text-body-text">Deadline {r.deadline}</span>
-          <Bar pct={r.pct} color={progressColor(r.pct)} track="var(--color-card)" label={`${r.title} forms submitted`} />
+          <Bar pct={r.pct} color={urgencyColor(r)} track="var(--color-card)" label={`${r.title} forms submitted`} />
           <span className="text-xs leading-4 text-light-text">{done ? 'Ready to close' : r.reminded ? `Last reminded ${r.reminded}` : 'No reminders sent yet'}</span>
         </div>
         {/* the numbers an admin acts on, in grey so the red card doesn't read as an error */}
@@ -190,7 +193,7 @@ function Row({ r, admin, actions }: { r: RoundVM; admin: boolean; actions: Round
         </div>
         <span className="text-xs leading-4 text-light-text">Deadline {r.deadline}</span>
         <div className="flex items-center gap-3">
-          <Bar pct={r.pct} color={progressColor(r.pct)} label={`${r.title} forms submitted`} />
+          <Bar pct={r.pct} color={urgencyColor(r)} label={`${r.title} forms submitted`} />
           <span className="text-xs leading-4 whitespace-nowrap text-body-text">{r.pct}% submitted · {fmt(r.pending)} pending</span>
         </div>
       </div>

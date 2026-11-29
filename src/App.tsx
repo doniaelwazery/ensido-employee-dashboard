@@ -91,10 +91,10 @@ export default function App() {
     <div className="flex min-h-screen">
       <Sidebar role={role} open={navOpen} onClose={() => setNavOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar onMenu={() => setNavOpen(true)} user={user} theme={theme} setTheme={setTheme} />
+        <TopBar onMenu={() => setNavOpen(true)} user={user} theme={theme} setTheme={setTheme} company={company} />
         <main className="page-in flex-1 px-4 pb-10 sm:px-6">
           <PageTitle title="Dashboard" />
-          {tabs}
+          {new URLSearchParams(location.search).get('access') !== 'none' && tabs}
           {company ? (
             <CompanyDashboardPage key={role} role={role as Exclude<Role, 'employee'>} rolePicker={rolePicker} />
           ) : (

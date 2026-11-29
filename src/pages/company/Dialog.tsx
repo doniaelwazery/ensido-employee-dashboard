@@ -1,16 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Icon, type PATHS } from '../dashboard/shared'
+import { Icon } from '../dashboard/shared'
 
-type Tone = 'primary' | 'warning' | 'danger'
-const TONES: Record<Tone, { bg: string; stroke: string; fg: string; btn: string }> = {
-  primary: { bg: 'var(--color-row-hover)', stroke: 'var(--color-primary-light)', fg: 'var(--color-primary)', btn: 'bg-primary hover:bg-primary-dark' },
-  warning: { bg: 'var(--color-warning-bg)', stroke: 'var(--color-warning-stroke)', fg: 'var(--color-warning-fg)', btn: 'bg-primary hover:bg-primary-dark' },
-  danger: { bg: 'var(--color-danger-bg)', stroke: 'var(--color-danger-stroke)', fg: 'var(--color-danger)', btn: 'bg-danger hover:brightness-90' },
-}
-
-/** Confirmation dialog: icon, title, body, optional extra field, Cancel + confirm. Esc / backdrop close it. */
-export function Dialog({ icon, tone = 'primary', title, children, confirm, onConfirm, onClose, disabled }: { icon: keyof typeof PATHS; tone?: Tone; title: string; children: ReactNode; confirm: string; onConfirm: () => void; onClose: () => void; disabled?: boolean }) {
+/** Ensido DS "Popups" (Figma Remind / End / Cancel / Welcome): close ×, calendar icon in a lavender circle, centred
+    title and text, Cancel + primary button. `form` = DS "Simple Add Popup" (Edit Deadline): title left, fields, buttons right. */
+export function Dialog({ title, children, confirm, cancel = 'Cancel', onConfirm, onClose, disabled, form }: { title: string; children: ReactNode; confirm: string; cancel?: string; onConfirm: () => void; onClose: () => void; disabled?: boolean; form?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
@@ -22,24 +16,39 @@ export function Dialog({ icon, tone = 'primary', title, children, confirm, onCon
       prev?.focus()
     }
   }, [onClose])
-  const t = TONES[tone]
+  const close = <button type="button" aria-label="Close" onClick={onClose} className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-heading hover:bg-grey-light"><Icon name="close" size={18} /></button>
+  const buttons = (
+    <div className={`flex gap-3 ${form ? 'justify-end' : 'justify-center'}`}>
+      <button type="button" onClick={onClose} className="h-10 cursor-pointer rounded-lg border border-heading bg-white px-4 text-sm font-medium text-heading transition-colors hover:bg-grey-light">{cancel}</button>
+      <button type="button" data-confirm onClick={onConfirm} disabled={disabled} className="h-10 cursor-pointer rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50">{confirm}</button>
+    </div>
+  )
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-secondary/50" />
-      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="dlg-title" className="menu-in relative flex w-110 max-w-full flex-col gap-5 rounded-xl bg-card p-6 shadow-tooltip">
-        <div className="flex items-start gap-4">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full border" style={{ background: t.bg, borderColor: t.stroke }}>
-            <Icon name={icon} size={20} color={t.fg} />
-          </span>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <h2 id="dlg-title" className="text-lg leading-6.5 font-semibold text-heading">{title}</h2>
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="dlg-title" className={`menu-in relative flex w-120 max-w-full flex-col rounded-xl bg-card shadow-tooltip ${form ? 'gap-5 p-6' : 'items-center gap-3 px-8 pt-5 pb-7 text-center'}`}>
+        {form ? (
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="dlg-title" className="text-lg leading-6.5 font-semibold text-heading">{title}</h2>
+              {close}
+            </div>
             <div className="text-sm leading-5 text-body-text">{children}</div>
-          </div>
-        </div>
-        <div className="flex justify-end gap-3">
-          <button type="button" onClick={onClose} className="h-10 cursor-pointer rounded-lg border border-border bg-white px-4 text-sm font-medium text-body-text transition-colors hover:bg-grey-light">Cancel</button>
-          <button type="button" data-confirm onClick={onConfirm} disabled={disabled} className={`h-10 cursor-pointer rounded-lg px-4 text-sm font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${t.btn}`}>{confirm}</button>
-        </div>
+            {buttons}
+          </>
+        ) : (
+          <>
+            <div className="absolute top-4 right-4">{close}</div>
+            <span className="mt-3 flex size-14 items-center justify-center rounded-full bg-row-hover">
+              <span className="flex size-10 items-center justify-center rounded-full bg-primary-lighter">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M8 3v4M16 3v4M3.5 10h17M9 14.5l2 2 4-4" /></svg>
+              </span>
+            </span>
+            <h2 id="dlg-title" className="text-base leading-6 font-semibold text-heading">{title}</h2>
+            <div className="max-w-95 text-sm leading-5 text-light-text">{children}</div>
+            <div className="mt-2">{buttons}</div>
+          </>
+        )}
       </div>
     </div>,
     document.body,

@@ -1,97 +1,90 @@
-import { bandOf, type Gap, type Mover } from '../../data/company'
-import { Card, Chip, Empty, Icon, TextLink } from '../dashboard/shared'
+import { type Gap, type Mover } from '../../data/company'
+import { Card, Chip, Empty, Icon, TextLink, type PATHS } from '../dashboard/shared'
 import { Avatar } from './ResultsCard'
 
-/* ---------- Trends Across Rounds (PM: Phase 2 — needs a trends endpoint for the last 6 rounds) ----------
-   Calm vertical bars: average score per round (band colour, value on top), participation under each label. */
+/* ---------- Trends Across Rounds (Figma: "Phase 2" — needs a trends endpoint for the last 6 rounds) ----------
+   Two lines across the last six rounds: average score and participation rate. */
 export function TrendsCard({ rows, team }: { rows: [string, number, number][]; team: boolean }) {
-  const first = rows[0]
-  const last = rows[rows.length - 1]
+  const W = 320, H = 120, lo = 60, hi = 100
+  const x = (i: number) => (rows.length < 2 ? W / 2 : (i / (rows.length - 1)) * W)
+  const y = (v: number) => H - ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * H
+  const path = (k: 1 | 2) => rows.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(r[k]).toFixed(1)}`).join(' ')
   return (
-    <Card id="co-trends" title="Trends Across Rounds" sub={`Average score and participation, last ${rows.length} rounds${team ? ' · your teams only' : ''}`} gap="gap-4">
+    <Card id="co-trends" title="Trends Across Rounds" aside={<span className="rounded-full border border-grey-200 bg-grey-150 px-2 py-0.5 text-2xs leading-3.5 font-medium text-body-text">Phase 2</span>} gap="gap-3">
       {rows.length < 2 ? (
-        <Empty icon="chart" title="Trends Appear After Two Rounds" text="Once two rounds have closed, you can compare average scores and participation over time here." />
+        <p className="text-sm leading-5 text-light-text">Trends appear after two completed rounds.</p>
       ) : (
         <>
-          <div role="img" aria-label={`Average score per round: ${rows.map(([q, v, p]) => `${q} ${v}% with ${p}% participation`).join(', ')}`} className="flex flex-1 flex-col gap-2">
-            <div data-chart className="relative max-h-96 min-h-40 flex-1">
-              {[0, 25, 50, 75, 100].map((g) => <span key={g} aria-hidden="true" className="absolute inset-x-0 border-t border-dashed border-grey-200" style={{ bottom: `${g}%` }} />)}
-              <div className="absolute inset-0 flex items-end gap-3 px-1">
-                {rows.map(([q, v], i) => (
-                  <div key={q} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-                    <span className="mb-1 text-xs leading-4 font-semibold text-heading">{v}%</span>
-                    {/* bars start at 50% so differences between rounds stay visible */}
-                    <span className="grow-y block w-full max-w-12 rounded-t-md" style={{ height: `${Math.max(4, ((v - 50) / 50) * 82)}%`, background: bandOf(v).color, opacity: i === rows.length - 1 ? 1 : 0.55, animationDelay: `${i * 60}ms` }} />
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="flex gap-3 px-1">
-              {rows.map(([q, , p]) => (
-                <div key={q} className="flex min-w-0 flex-1 flex-col items-center text-center">
-                  <span className="text-2xs leading-3.5 font-medium text-body-text">{q}</span>
-                  <span className="text-3xs leading-3 text-light-text">{p}% took part</span>
-                </div>
-              ))}
-            </div>
+          <svg role="img" aria-label={`${team ? 'Your teams' : 'Company'}: ${rows.map((r) => `${r[0]} average ${r[1]}%, participation ${r[2]}%`).join('; ')}`} viewBox={`-6 -6 ${W + 12} ${H + 12}`} className="h-36 w-full overflow-visible">
+            {[0, 0.5, 1].map((g) => <line key={g} x1={0} x2={W} y1={g * H} y2={g * H} stroke="var(--color-grey-200)" strokeDasharray="3 4" />)}
+            <path d={path(2)} fill="none" stroke="var(--color-success)" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            <path d={path(1)} fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          </svg>
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs leading-4 text-body-text">
+            <span className="flex items-center gap-2"><span className="h-0.5 w-4 rounded bg-primary" />Average score</span>
+            <span className="flex items-center gap-2"><span className="h-0.5 w-4 rounded bg-success" />Participation rate</span>
           </div>
-          <p className="flex flex-wrap items-center gap-x-2 border-t border-grey-200 pt-3 text-xs leading-4 text-light-text">
-            <span className="inline-flex items-center gap-1 font-medium" style={{ color: last[1] >= first[1] ? 'var(--color-success-dark)' : 'var(--color-danger-dark)' }}>
-              <Icon name="up" size={12} sw={2.6} className={last[1] >= first[1] ? '' : 'rotate-180'} />
-              {last[1] >= first[1] ? '+' : ''}{(last[1] - first[1]).toFixed(1)} pts
-            </span>
-            since {first[0]} · scale starts at 50%
-          </p>
         </>
       )}
+      <p className="text-2xs leading-3.5 text-light-text">Needs a trends endpoint for the last 6 rounds.</p>
     </Card>
   )
 }
 
-/* ---------- Biggest Movers (latest vs previous round) ---------- */
-export function MoversCard({ up, down, from, to }: { up: Mover[]; down: Mover[]; from: string; to: string }) {
-  const col = (title: string, list: Mover[], good: boolean) => (
-    <div className="flex min-w-0 flex-col gap-1">
-      <span className="flex items-center gap-2 text-sm leading-5 font-semibold text-heading">
-        <span className="flex size-5 items-center justify-center rounded-full" style={{ background: good ? 'var(--color-success-bg)' : 'var(--color-danger-bg)' }}>
-          <Icon name="up" size={12} sw={2.6} color={good ? 'var(--color-success-dark)' : 'var(--color-danger-dark)'} className={good ? '' : 'rotate-180'} />
-        </span>
-        {title}
-      </span>
-      {list.length === 0 ? (
-        <p className="py-2 text-xs-plus leading-4.5 text-light-text">No big changes this round.</p>
-      ) : (
-        list.map((m) => (
-          <div key={m.name} className="flex items-center gap-3 border-t border-grey-200 py-2 first-of-type:border-t-0">
-            <Avatar name={m.name} size={32} />
+/* ---------- Biggest Movers ---------- */
+export function MoversCard({ up, down, label }: { up: Mover[]; down: Mover[]; label: string }) {
+  const Group = ({ title, list, good }: { title: string; list: Mover[]; good: boolean }) => (
+    <div className="flex flex-col">
+      <p className="flex items-center gap-1.5 pb-1 text-xs leading-4 font-semibold" style={{ color: good ? 'var(--color-success-dark)' : 'var(--color-danger-dark)' }}>
+        <Icon name="up" size={12} sw={2.6} className={good ? '' : 'rotate-180'} /> {title}
+      </p>
+      {list.map((m) => {
+        const d = m.to - m.from
+        return (
+          <div key={m.name} className="flex items-center gap-3 py-2">
+            <span className="rounded-full border-2 border-primary-light"><Avatar name={m.name} size={28} /></span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-sm leading-5 font-medium text-heading">{m.name}</span>
-              <span className="truncate text-xs leading-4 text-light-text">{m.unit}</span>
+              <span className="truncate text-xs leading-4 text-light-text">{m.unit} · {m.from}% → {m.to}%</span>
             </span>
-            <span className="flex flex-col items-end">
-              <span className="text-xs leading-4 whitespace-nowrap text-light-text">
-                {m.from}% → <b className="font-semibold" style={{ color: bandOf(m.to).color }}>{m.to}%</b>
-              </span>
-              <span className="text-xs leading-4 font-semibold" style={{ color: good ? 'var(--color-success-dark)' : 'var(--color-danger-dark)' }}>
-                {good ? '+' : '−'}{Math.abs(m.to - m.from)} pts
-              </span>
-            </span>
+            <Chip tone={good ? { bg: 'var(--color-success-bg)', stroke: 'var(--color-success-stroke)', fg: 'var(--color-success-dark)' } : { bg: 'var(--color-danger-bg)', stroke: 'var(--color-danger-stroke)', fg: 'var(--color-danger-dark)' }}>{d > 0 ? '+' : '−'}{Math.abs(d)}</Chip>
           </div>
-        ))
-      )}
+        )
+      })}
     </div>
   )
   return (
-    <Card id="co-movers" title="Biggest Movers" sub={`${from} → ${to}`} gap="gap-4" className="@container">
-      <div className="grid grid-cols-1 gap-5 @lg:grid-cols-2">
-        {col('Most Improved', up, true)}
-        {col('Biggest Declines', down, false)}
-      </div>
+    <Card id="co-movers" title="Biggest Movers" sub={label} gap="gap-2">
+      <Group title="Most Improved" list={up} good />
+      <Group title="Biggest Declines" list={down} good={false} />
     </Card>
   )
 }
 
-/* ---------- Setup Gaps (Super Admin, after the setup checklist is done or hidden) ---------- */
+/* ---------- Average Score by Department (proposed section): horizontal bars on a 50–100% scale + company average line ---------- */
+export function AvgByUnitCard({ units, avg, round, team }: { units: [string, number][]; avg: number; round: string; team: boolean }) {
+  const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - 50) / 50) * 100))}%`
+  return (
+    <Card title={`Average Score by ${team ? 'Team' : 'Department'}`} sub={`${round} · scale 50–100%`} gap="gap-3">
+      <div role="img" aria-label={units.map(([n, v]) => `${n} ${v}%`).join(', ')} className="flex flex-col gap-2">
+        {[...units].sort((a, b) => b[1] - a[1]).map(([n, v]) => (
+          <div key={n} className="grid grid-cols-[8rem_1fr_3rem] items-center gap-3 text-xs leading-4">
+            <span className="truncate text-body-text" title={n}>{n}</span>
+            <span className="relative h-3.5 rounded-sm bg-grey-150">
+              <span className="fill-x absolute inset-y-0 left-0 rounded-sm" style={{ width: pos(v), background: v >= avg ? 'var(--color-success)' : 'var(--color-info)' }} />
+              <span aria-hidden="true" className="absolute -inset-y-1 w-px bg-heading/50" style={{ left: pos(avg) }} />
+            </span>
+            <span className="text-right font-semibold text-heading">{v}%</span>
+          </div>
+        ))}
+      </div>
+      <p className="flex items-center gap-2 text-2xs leading-3.5 text-light-text"><span className="h-3 w-px bg-heading/50" />{team ? 'Teams' : 'Company'} average {avg}%</p>
+    </Card>
+  )
+}
+
+/* ---------- Setup Gaps ---------- */
+const GAP_ICON: Record<string, keyof typeof PATHS> = { 'Job titles missing competencies': 'policy', 'Evaluator matrices incomplete': 'clip', 'Employees without a manager': 'people', 'On-demand groups missing competencies': 'target', 'Pending invitations': 'bell' }
 const GAP_TONE = {
   critical: { bg: 'var(--color-danger-bg)', stroke: 'var(--color-danger-stroke)', fg: 'var(--color-danger-dark)' },
   warning: { bg: 'var(--color-warning-bg)', stroke: 'var(--color-warning-stroke)', fg: 'var(--color-warning-fg)' },
@@ -103,13 +96,17 @@ export function GapsCard({ gaps }: { gaps: Gap[] }) {
       {gaps.length === 0 ? (
         <Empty icon="check" title="No Setup Gaps" text="Every employee has a manager, job titles have competencies and all invitations are accepted." />
       ) : (
-        gaps.map((g) => (
-          <div key={g.label} className="flex items-center gap-3 border-t border-grey-200 py-2.5 first-of-type:border-t-0">
-            <Chip tone={GAP_TONE[g.sev]}>{g.count}</Chip>
-            <span className="min-w-0 flex-1 text-sm leading-5 text-heading">{g.label}</span>
-            <TextLink className="text-xs-plus">{g.action}</TextLink>
-          </div>
-        ))
+        gaps.map((g) => {
+          const t = GAP_TONE[g.sev]
+          return (
+            <a key={g.label} href="#" onClick={(e) => e.preventDefault()} title={g.action} className="flex items-center gap-3 rounded-lg py-2 transition-colors hover:bg-row-hover">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md" style={{ background: t.bg }}><Icon name={GAP_ICON[g.label] ?? 'alert'} size={14} color={t.fg} /></span>
+              <span className="min-w-0 flex-1 text-sm leading-5 text-body-text">{g.label}</span>
+              <Chip tone={t}>{g.count}</Chip>
+              <Icon name="chev" size={14} color="var(--color-light-text)" />
+            </a>
+          )
+        })
       )}
     </Card>
   )
@@ -147,19 +144,18 @@ export function AiInsightsCard({ insights, source, jump }: { insights: Insight[]
           </span>
           <span className="flex min-w-0 flex-col">
             <h3 id="co-ai" className="flex items-center gap-2 text-base leading-6 font-semibold text-heading">
-              ensidoMate Insights
-              <span className="rounded-full border border-purple-stroke bg-purple-bg px-2 py-0.5 text-2xs leading-3.5 font-medium text-purple">Beta</span>
+              Ensido AI Insights
             </h3>
-            <span className="text-xs leading-4 text-light-text">{source}</span>
+            <span className="text-xs leading-4 text-light-text">{source} · Beta</span>
           </span>
         </div>
         <button type="button" className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-primary bg-white px-3.5 text-sm font-medium text-primary transition-colors hover:bg-body-bg">
-          Ask a Follow-up
+          <Icon name="plus" size={14} /> Ask a Follow-up
         </button>
       </div>
       <div className={`relative grid grid-cols-1 gap-3 ${insights.length >= 3 ? '@2xl:grid-cols-3' : insights.length === 2 ? '@lg:grid-cols-2' : ''}`}>
         {insights.map((x, i) => (
-          <div key={i} className="rise flex flex-col justify-between gap-3 rounded-tile border border-grey-200 bg-grey-light p-4" style={{ animationDelay: `${120 + i * 80}ms` }}>
+          <div key={i} className="rise flex flex-col justify-between gap-3 rounded-tile border border-grey-200 bg-card p-4" style={{ animationDelay: `${120 + i * 80}ms` }}>
             <p className="flex gap-2.5 text-sm leading-5 text-heading">
               <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: dot[x.tone] }} />
               {x.text}
@@ -168,7 +164,6 @@ export function AiInsightsCard({ insights, source, jump }: { insights: Insight[]
           </div>
         ))}
       </div>
-      <p className="relative text-2xs leading-3.5 text-light-text">Generated by AI from your rounds and results. Check the details before acting on them.</p>
     </section>
   )
 }

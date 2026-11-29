@@ -1,6 +1,5 @@
-import { useState } from 'react'
-import { dayStr, unitCompletion, type Joiner, type OverdueEvaluator, type SetupStep } from '../../data/company'
-import { Card, Chip, Empty, Icon, Ring, Skel, TextLink, progressColor } from '../dashboard/shared'
+import { completionUnits, dayStr, unitCompletion, type Joiner, type OverdueEvaluator, type SetupStep } from '../../data/company'
+import { Card, Chip, Empty, Icon, Ring, Skel, TextLink } from '../dashboard/shared'
 import { Avatar } from './ResultsCard'
 import { type RoundVM } from './RoundsCard'
 
@@ -64,95 +63,107 @@ export function AttentionCard({ items, loading }: { items: AttentionItem[]; load
   )
 }
 
-/* ---------- Finish Setting Up (Super Admin, until every step is done) ---------- */
+/* ---------- Finish Setting Up (Super Admin, until every step is done) — Figma 30680:293 ---------- */
 
 export function SetupCard({ steps, canHide, onHide }: { steps: SetupStep[]; canHide: boolean; onHide: () => void }) {
   const done = steps.filter((s) => s.done >= s.total).length
   const pct = Math.round((done / steps.length) * 100)
   const next = steps.find((s) => s.done < s.total)
   return (
-    <Card id="co-setup" title="Finish Setting Up" sub={`${done} of ${steps.length} steps complete`} aside={canHide && <TextLink onClick={onHide}>Hide for Now</TextLink>} gap="gap-4">
-      <div className="flex items-center gap-4">
-        <Ring value={pct} size={56} stroke={6} color={progressColor(pct)} track="var(--color-grey-150)" label={`Setup ${pct}% complete`}>
-          <span className="text-xs leading-4 font-bold text-heading">{pct}%</span>
+    <section id="co-setup" aria-labelledby="co-setup-title" className="flex min-w-0 scroll-mt-20 flex-col gap-4 rounded-xl border border-primary-light bg-card p-5 shadow-focus-card">
+      <div className="flex items-center gap-3">
+        <Ring value={pct} size={44} stroke={4.5} color="var(--color-primary)" track="var(--color-grey-150)" label={`Setup ${pct}% complete`}>
+          <span className="text-2xs leading-3.5 font-bold text-heading">{pct}%</span>
         </Ring>
-        <p className="text-xs-plus leading-4.5 text-body-text">Rounds stay accurate when every employee has a manager, a job title and competencies.</p>
+        <span className="flex flex-col">
+          <h3 id="co-setup-title" className="text-base leading-6 font-semibold text-heading">Finish Setting Up</h3>
+          <span className="text-xs leading-4 text-light-text">{done} of {steps.length} steps complete</span>
+        </span>
       </div>
-      <ol className="flex flex-1 flex-col justify-around">
+      <ol className="flex flex-col">
         {steps.map((s) => {
           const ok = s.done >= s.total
           const prog = !ok && s.done > 0
           return (
-            <li key={s.name} className="flex items-center gap-3 border-t border-grey-200 py-2.5">
-              <span className={`flex size-5.5 shrink-0 items-center justify-center rounded-full border ${ok ? 'border-success bg-success' : prog ? 'border-warning bg-warning-bg' : 'border-border bg-white'}`}>
-                {ok && <Icon name="check" size={12} color="var(--color-white)" sw={3} />}
-                {prog && <span className="size-2 rounded-full bg-warning" />}
-              </span>
-              <span className={`min-w-0 flex-1 text-sm leading-5 ${ok ? 'text-light-text' : 'font-medium text-heading'}`}>{s.name}</span>
-              <span className="text-xs leading-4 text-light-text">{ok ? 'Completed' : prog ? `${s.done} of ${s.total}` : 'Not started'}</span>
+            <li key={s.name}>
+              <a href="#" onClick={(e) => e.preventDefault()} className="flex items-center gap-3 rounded-lg px-1 py-2 transition-colors hover:bg-row-hover">
+                <span className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${ok ? 'border-success bg-success' : prog ? 'border-primary bg-white' : 'border-border bg-white'}`}>
+                  {ok && <Icon name="check" size={11} color="var(--color-white)" sw={3.2} />}
+                  {prog && <span className="size-2 rounded-full bg-primary" />}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-sm leading-5 text-heading">{s.name}</span>
+                  <span className="text-xs leading-4 text-light-text">{ok ? 'Completed' : prog ? 'In progress' : 'Not started'} · {s.done} of {s.total}</span>
+                </span>
+                <Icon name="chev" size={16} color="var(--color-light-text)" />
+              </a>
             </li>
           )
         })}
       </ol>
-      {next && (
-        <button type="button" className="group flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-dark">
-          Continue: {next.name} <Icon name="arrow" size={14} className="transition-transform group-hover:translate-x-0.5" />
-        </button>
-      )}
-    </Card>
+      {next && <button type="button" className="h-10 cursor-pointer rounded-lg bg-primary px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-dark">Continue: {next.name}</button>}
+      {canHide && <button type="button" onClick={onHide} className="h-9 w-fit cursor-pointer rounded-lg border border-grey-200 bg-white px-3.5 text-sm font-medium text-body-text transition-colors hover:bg-grey-light">Hide for Now</button>}
+    </section>
   )
 }
 
-/* ---------- Recently Joined ---------- */
+/* ---------- Recently Joined — table (Employee | Joining Date) ---------- */
+
+const NEW_TONE = { bg: 'var(--color-success-bg)', stroke: 'var(--color-success-stroke)', fg: 'var(--color-success-dark)' }
+const ErrBox = ({ title, onRetry }: { title: string; onRetry?: () => void }) => (
+  <div role="alert" className="flex flex-col items-center gap-2 rounded-lg bg-danger-bg px-4 py-6 text-center">
+    <span className="flex size-10 items-center justify-center rounded-full border border-danger-stroke bg-white"><Icon name="alert" size={18} color="var(--color-danger)" /></span>
+    <p className="text-sm leading-5 font-semibold text-heading">{title}</p>
+    <p className="text-xs-plus leading-4.5 text-light-text">Something went wrong. Please try again.</p>
+    <button type="button" onClick={onRetry} className="mt-1 h-8 cursor-pointer rounded-lg border border-grey-200 bg-white px-3.5 text-xs-plus font-medium text-heading hover:border-primary-light">Try Again</button>
+  </div>
+)
+export { ErrBox }
 
 export function JoinersCard({ joiners, loading, admin, you, error, onRetry }: { joiners: Joiner[]; loading: boolean; admin: boolean; you: { name: string; role: string }; error?: boolean; onRetry?: () => void }) {
+  const head = <div className="flex justify-between border-b border-grey-200 pb-2 text-xs leading-4 font-medium text-body-text"><span>Employee</span><span>Joining Date</span></div>
+  const Row = ({ name, sub, date, isNew }: { name: string; sub: string; date: string; isNew: boolean }) => (
+    <div className="flex items-center gap-3 border-b border-grey-200 py-2.5 last:border-b-0">
+      <span className="rounded-full border-2 border-primary-light"><Avatar name={name} size={30} /></span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex items-center gap-1.5 text-sm leading-5 font-medium text-heading"><span className="truncate">{name}</span>{isNew && <Chip tone={NEW_TONE}>New</Chip>}</span>
+        <span className="truncate text-xs leading-4 text-light-text">{sub}</span>
+      </span>
+      <span className="text-xs leading-4 whitespace-nowrap text-body-text">{date}</span>
+    </div>
+  )
   return (
-    <Card title="Recently Joined" aside={joiners.length > 0 && !loading && !error && <TextLink>View All Employees</TextLink>} gap="gap-1" busy={loading}>
+    <Card title="Recently Joined" aside={!error && <TextLink>View All Employees</TextLink>} gap="gap-2" busy={loading}>
       {loading ? (
-        [0, 1, 2, 3].map((i) => <Skel key={i} className="my-1.5 h-9" />)
-      ) : error ? (
-        <div role="alert">
-          <Empty icon="alert" tone="grey" title="Could Not Load Recent Employees" text="Something went wrong. Please try again.">
-            <button type="button" onClick={onRetry} className="mt-2 h-9 cursor-pointer rounded-lg border border-primary bg-white px-4 text-sm font-medium text-primary hover:bg-body-bg">Try Again</button>
-          </Empty>
-        </div>
-      ) : joiners.length === 0 ? (
-        <>
-          <div className="flex items-center gap-3 py-2">
-            <Avatar name={you.name} />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-sm leading-5 font-medium text-heading">{you.name}</span>
-              <span className="text-xs leading-4 text-light-text">{you.role} · joined today</span>
-            </span>
-            <Chip tone={{ bg: 'var(--color-row-hover)', stroke: 'var(--color-primary-light)', fg: 'var(--color-primary-dark)' }}>You</Chip>
-          </div>
-          <p className="border-t border-grey-200 pt-3 text-sm leading-5 text-light-text">You are the only one here so far. Add or import your team to start evaluating.</p>
-          {admin && (
-            <button type="button" className="mt-2 flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-primary bg-white px-4 text-sm font-medium text-primary transition-colors hover:bg-body-bg">
-              <Icon name="plus" /> Add Employees
-            </button>
-          )}
-        </>
-      ) : (
-        joiners.map((j) => (
-          <div key={j.name} className="flex items-center gap-3 border-t border-grey-200 py-2.5 first:border-t-0">
-            <Avatar name={j.name} />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-sm leading-5 font-medium text-heading">{j.name}</span>
-              <span className="truncate text-xs leading-4 text-light-text">{j.job}</span>
-            </span>
-            <span className="flex flex-col items-end gap-0.5">
-              {j.joined > -14 && <Chip tone={{ bg: 'var(--color-success-bg)', stroke: 'var(--color-success-stroke)', fg: 'var(--color-success-dark)' }}>New</Chip>}
-              <span className="text-2xs leading-3.5 text-light-text">{dayStr(j.joined, false)}</span>
-            </span>
+        [0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="flex items-center gap-3 py-1.5">
+            <span className="size-8 shrink-0 rounded-full bg-grey-150" />
+            <span className="flex flex-1 flex-col gap-1.5"><Skel className="h-2.5 w-1/2" /><Skel className="h-2 w-1/3" /></span>
           </div>
         ))
+      ) : error ? (
+        <>
+          <ErrBox title="Could Not Load Recent Employees" onRetry={onRetry} />
+          {head}
+        </>
+      ) : joiners.length === 0 ? (
+        <>
+          {head}
+          <Row name={you.name} sub={you.role} date={dayStr(-3)} isNew />
+          <p className="pt-2 text-sm leading-5 text-light-text">Add or import your team to start evaluating.</p>
+          {admin && <button type="button" className="h-9 w-fit cursor-pointer rounded-lg border border-primary bg-white px-3.5 text-sm font-medium text-primary transition-colors hover:bg-row-hover">Add Employees</button>}
+        </>
+      ) : (
+        <>
+          {head}
+          {joiners.map((j) => <Row key={j.name} name={j.name} sub={`${j.job} · ${j.level}`} date={dayStr(j.joined)} isNew={j.joined >= -10} />)}
+        </>
       )}
     </Card>
   )
 }
 
-/* ---------- Overdue Evaluators ---------- */
+/* ---------- Overdue Evaluators (proposed section) ---------- */
 
 export function OverdueCard({ people, rounds, team, reminded, onRemind, onRemindAll }: { people: OverdueEvaluator[]; rounds: RoundVM[]; team: boolean; reminded: Record<string, boolean>; onRemind: (p: OverdueEvaluator) => void; onRemindAll: (ps: OverdueEvaluator[]) => void }) {
   const live = people.filter((p) => p.rounds.some((id) => rounds.some((r) => r.id === id)))
@@ -161,51 +172,49 @@ export function OverdueCard({ people, rounds, team, reminded, onRemind, onRemind
   return (
     <Card
       id="co-evaluators"
-      title="Evaluators With Most Pending Forms"
+      title="Overdue Evaluators"
       sub={live.length ? `${live.length} people hold ${forms} pending forms across active rounds` : undefined}
-      aside={left.length > 0 && <button type="button" onClick={() => onRemindAll(left)} className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-primary bg-white px-3.5 text-sm font-medium text-primary transition-colors hover:bg-body-bg"><Icon name="bell" size={15} /> Remind All ({left.length})</button>}
+      aside={left.length > 0 && <button type="button" onClick={() => onRemindAll(left)} className="flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-white transition-colors hover:bg-primary-dark"><Icon name="bell" size={15} color="var(--color-white)" /> Remind All ({left.length})</button>}
       gap="gap-2"
     >
       {live.length === 0 ? (
         <Empty icon="check" title="Everyone Is on Track" text="No evaluator has pending forms in the active rounds." />
       ) : (
-        <div className="-mx-6 overflow-x-auto px-6">
+        <div className="overflow-x-auto rounded-lg border border-grey-200">
           <table className="w-full min-w-140 text-left text-sm leading-5">
-            <thead>
-              <tr className="text-xs leading-4 text-light-text">
-                <th scope="col" className="py-2 font-medium">Evaluator</th>
-                <th scope="col" className="py-2 font-medium">Pending</th>
-                <th scope="col" className="py-2 font-medium">Waiting since</th>
-                {!team && <th scope="col" className="py-2 font-medium">Manager</th>}
-                <th scope="col" className="py-2 text-right font-medium"><span className="sr-only">Action</span></th>
+            <thead className="bg-grey-light">
+              <tr className="text-xs leading-4 text-body-text">
+                <th scope="col" className="px-3 py-2 font-medium">Evaluator</th>
+                <th scope="col" className="px-3 py-2 font-medium">Pending forms</th>
+                <th scope="col" className="px-3 py-2 font-medium">Waiting since</th>
+                {!team && <th scope="col" className="px-3 py-2 font-medium">Manager</th>}
+                <th scope="col" className="px-3 py-2"><span className="sr-only">Action</span></th>
               </tr>
             </thead>
             <tbody>
               {live.map((p) => {
                 const age = -p.since
                 const n = p.rounds.filter((id) => rounds.some((r) => r.id === id)).length
+                const hot = p.forms >= 8 ? { bg: 'var(--color-danger-bg)', fg: 'var(--color-danger-dark)' } : p.forms >= 6 ? { bg: 'var(--color-warning-bg)', fg: 'var(--color-warning-fg)' } : { bg: 'var(--color-grey-150)', fg: 'var(--color-body-text)' }
                 return (
                   <tr key={p.id} className="border-t border-grey-200">
-                    <td className="py-2.5">
-                      <span className="flex items-center gap-3">
-                        <Avatar name={p.name} size={32} />
+                    <td className="px-3 py-2">
+                      <span className="flex items-center gap-2.5">
+                        <span className="rounded-full border-2 border-primary-light"><Avatar name={p.name} size={28} /></span>
                         <span className="flex flex-col">
                           <span className="font-medium text-heading">{p.name}</span>
-                          <span className="text-xs leading-4 text-light-text">{p.unit}</span>
+                          <span className="text-xs leading-4 text-light-text">{p.unit} · {n} round{n === 1 ? '' : 's'}</span>
                         </span>
                       </span>
                     </td>
-                    <td className="py-2.5">
-                      <span className="font-semibold" style={{ color: p.forms >= 8 ? 'var(--color-danger-dark)' : 'var(--color-heading)' }}>{p.forms} forms</span>
-                      <span className="block text-xs leading-4 text-light-text">in {n} round{n === 1 ? '' : 's'}</span>
-                    </td>
-                    <td className="py-2.5 whitespace-nowrap" style={{ color: age >= 10 ? 'var(--color-danger-dark)' : 'var(--color-body-text)' }}>{dayStr(p.since, false)} · {age} days</td>
-                    {!team && <td className="py-2.5 whitespace-nowrap text-body-text">{p.manager}</td>}
-                    <td className="py-2.5 text-right">
+                    <td className="px-3 py-2"><span className="inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold" style={{ background: hot.bg, color: hot.fg }}>{p.forms}</span></td>
+                    <td className="px-3 py-2 whitespace-nowrap text-danger-dark">{dayStr(p.since, false)} · {age} days</td>
+                    {!team && <td className="px-3 py-2 whitespace-nowrap text-body-text">{p.manager}</td>}
+                    <td className="px-3 py-2 text-right">
                       {reminded[p.id] ? (
                         <span className="inline-flex items-center gap-1.5 text-xs leading-4 font-medium text-success-dark"><Icon name="check" size={14} sw={2.6} /> Reminded</span>
                       ) : (
-                        <button type="button" onClick={() => onRemind(p)} className="h-8 cursor-pointer rounded-lg px-3 text-xs-plus font-medium text-primary hover:bg-row-hover">Remind</button>
+                        <button type="button" onClick={() => onRemind(p)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-primary bg-white px-3 text-xs-plus font-medium text-primary hover:bg-row-hover"><Icon name="bell" size={14} /> Remind</button>
                       )}
                     </td>
                   </tr>
@@ -219,44 +228,48 @@ export function OverdueCard({ people, rounds, team, reminded, onRemind, onRemind
   )
 }
 
-/* ---------- Completion by Department / Team ---------- */
+/* ---------- Completion by Department / Team — heat table, one column per active round (proposed section) ---------- */
 
+const heat = (v: number) => (v >= 80 ? { bg: 'var(--color-success-bg)', fg: 'var(--color-success-dark)' } : v >= 50 ? { bg: 'var(--color-warning-bg)', fg: 'var(--color-warning-fg)' } : { bg: 'var(--color-danger-bg)', fg: 'var(--color-danger-dark)' })
 export function CompletionCard({ rounds, team }: { rounds: RoundVM[]; team: boolean }) {
-  const [id, setId] = useState(rounds[0]?.id)
-  const r = rounds.find((x) => x.id === id) ?? rounds[0]
-  if (!r) return null
-  const units = unitCompletion(r.id, team)
+  const units = completionUnits(team)
+  const cols = rounds.slice(0, 4)
   const word = team ? 'Team' : 'Department'
+  const legend = [['var(--color-danger-bg)', 'Below 50%'], ['var(--color-warning-bg)', '50–79%'], ['var(--color-success-bg)', '80% or more']]
   return (
     <Card
       title={`Completion by ${word}`}
-      sub="Share of forms submitted"
+      sub="Share of forms submitted in each active round"
       aside={
-        rounds.length > 1 && (
-          <select aria-label="Round" value={r.id} onChange={(e) => setId(e.target.value)} className="h-9 max-w-56 cursor-pointer truncate rounded-lg border border-border bg-white px-3 text-sm leading-5 font-medium text-heading">
-            {rounds.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
-          </select>
-        )
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs leading-3.5 text-light-text">
+          {legend.map(([c, l]) => <span key={l} className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-black/5" style={{ background: c }} />{l}</span>)}
+          <span>— Not in round</span>
+        </span>
       }
       gap="gap-3"
     >
-      <div role="img" aria-label={`Forms submitted by ${word.toLowerCase()} in ${r.title}: ${units.map(([n, v]) => `${n} ${v}%`).join(', ')}`} className="flex flex-1 flex-col gap-2">
-        <div data-chart className="relative max-h-80 min-h-44 flex-1">
-          {[0, 25, 50, 75, 100].map((g) => <span key={g} aria-hidden="true" className="absolute inset-x-0 border-t border-dashed border-grey-200" style={{ bottom: `${g}%` }} />)}
-          <div className="absolute inset-0 flex items-end gap-2 px-1 sm:gap-3">
-            {units.map(([n, v], i) => (
-              <div key={`${r.id}-${n}`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-                <span className="mb-1 text-xs leading-4 font-semibold text-heading">{v}%</span>
-                <span className="grow-y block w-full max-w-11 rounded-t-md" style={{ height: `${(v / 100) * 82}%`, background: progressColor(v), animationDelay: `${i * 60}ms` }} />
-              </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-120 table-fixed border-separate border-spacing-1 text-sm leading-5">
+          <thead>
+            <tr className="text-xs leading-4 text-body-text">
+              <th scope="col" className="w-36 px-2 py-1.5 text-left font-medium">{word}</th>
+              {cols.map((r) => <th key={r.id} scope="col" className="truncate px-2 py-1.5 text-center font-medium" title={r.title}>{r.title}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {units.map((u) => (
+              <tr key={u}>
+                <th scope="row" className="px-2 py-2 text-left font-normal text-heading">{u}</th>
+                {cols.map((r) => {
+                  const v = unitCompletion(r.id, team).find(([n]) => n === u)?.[1] ?? null
+                  const t = v == null ? null : heat(v)
+                  return <td key={r.id} className="rounded-md py-2 text-center text-xs font-semibold" style={t ? { background: t.bg, color: t.fg } : { color: 'var(--color-light-text)' }}>{v == null ? '—' : `${v}%`}</td>
+                })}
+              </tr>
             ))}
-          </div>
-        </div>
-        <div className="flex gap-2 px-1 sm:gap-3">
-          {units.map(([n]) => <span key={n} className="min-w-0 flex-1 text-center text-2xs leading-3.5 [overflow-wrap:anywhere] text-body-text">{n}</span>)}
-        </div>
+          </tbody>
+        </table>
       </div>
-      <p className="border-t border-grey-200 pt-3 text-xs leading-4 text-light-text">{r.title} · {r.pct}% overall · deadline {r.deadline}</p>
     </Card>
   )
 }
