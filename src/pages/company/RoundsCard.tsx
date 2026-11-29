@@ -206,9 +206,9 @@ function Row({ r, admin, team, actions }: { r: RoundVM; admin: boolean; team: bo
         </button>
         <span className="shrink-0"><Chip tone={dueTone(r)}>{done ? 'All submitted' : r.due < 0 ? dueText(r.due) : `${days(r.due)} left`}</Chip></span>
         <div className="flex min-w-28 max-w-62.5 flex-1 flex-col gap-1.5">
-          <span className="flex items-baseline justify-between gap-3 text-sm leading-5">
-            <span className="whitespace-nowrap text-body-text">{done ? 'All forms in' : `${fmt(r.pending)} pending`}</span>
-            <span className="font-semibold text-heading">{r.pct}%</span>
+          <span className="flex items-baseline justify-between gap-3 text-xs leading-4 text-light-text">
+            <span className="whitespace-nowrap">{done ? 'All forms in' : `${fmt(r.pending)} pending`}</span>
+            <span className="font-medium">{r.pct}%</span>
           </span>
           <Bar pct={r.pct} color={urgencyColor(r)} label={`${r.title} forms submitted`} />
         </div>
