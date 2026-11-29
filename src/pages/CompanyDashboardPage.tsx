@@ -141,24 +141,23 @@ function Board({ scenario, role, loading, fail, banner, onBannerClose, lean }: {
   for (const r of rounds) {
     if (r.pending > 0 && r.due < 0)
       items.push(admin
-        ? { id: `od-${r.id}`, sev: 'critical', text: `${r.title} passed its deadline and is still open, with ${r.pct}% of forms submitted.`, meta: dueText(r.due), action: 'End Round', primary: true, onAction: () => setModal({ type: 'end', r }) }
-        : { id: `od-${r.id}`, sev: 'critical', text: `${r.title} passed its deadline. Your teams still have ${r.pending} forms pending.`, meta: dueText(r.due), action: 'Remind Evaluators', primary: true, onAction: () => setModal({ type: 'remind', r }) })
+        ? { id: `od-${r.id}`, sev: 'critical', title: `${r.title} passed its deadline`, detail: `It is still open with ${r.pct}% of forms submitted.`, meta: dueText(r.due), action: 'End Round', primary: true, onAction: () => setModal({ type: 'end', r }) }
+        : { id: `od-${r.id}`, sev: 'critical', title: `${r.title} passed its deadline`, detail: `Your teams still have ${r.pending} forms pending.`, meta: dueText(r.due), action: 'Remind Evaluators', primary: true, onAction: () => setModal({ type: 'remind', r }) })
     else if (r.pending > 0 && r.due <= 3 && r.pct < 80)
-      items.push({ id: `soon-${r.id}`, sev: 'critical', text: `${r.title} closes in ${r.due} day${r.due === 1 ? '' : 's'} with only ${r.pct}% of forms submitted.`, meta: dueText(r.due), action: 'Remind Evaluators', primary: true, onAction: () => setModal({ type: 'remind', r }) })
+      items.push({ id: `soon-${r.id}`, sev: 'critical', title: r.due === 0 ? `${r.title} closes today` : `${r.title} closes in ${r.due} day${r.due === 1 ? '' : 's'}`, detail: `Only ${r.pct}% of forms are submitted.`, meta: r.due === 0 ? 'Due today' : `${r.due} day${r.due === 1 ? '' : 's'} left`, action: 'Remind Evaluators', primary: true, onAction: () => setModal({ type: 'remind', r }) })
     else if (r.pending === 0 && admin)
-      items.push({ id: `done-${r.id}`, sev: 'info', text: `Every form in ${r.title} is submitted. End the round to publish results.`, meta: 'Ready to close', action: 'End Round', onAction: () => setModal({ type: 'end', r }) })
+      items.push({ id: `done-${r.id}`, sev: 'info', title: `${r.title} is ready to close`, detail: 'Every form is submitted. End the round to publish results.', meta: 'Ready to close', action: 'End Round', onAction: () => setModal({ type: 'end', r }) })
   }
   const lowN = ls ? ls.cats[0] + ls.cats[1] : 0
   if (ls && !resErr && lowN > 0)
-    items.push({ id: 'low', sev: 'warning', text: `${lowN} ${team ? 'people in your teams' : 'employees'} scored below 50% (Developing or Unsatisfactory) in ${latest.title}.`, meta: 'Results published', action: 'Review Results', onAction: () => jump('co-results') })
+    items.push({ id: 'low', sev: 'warning', title: `${lowN} ${team ? (lowN === 1 ? 'person in your teams needs' : 'people in your teams need') : lowN === 1 ? 'employee needs' : 'employees need'} attention`, detail: `They scored below 50% in ${latest.title}.`, meta: 'Results ready', action: `Review ${lowN} ${lowN === 1 ? 'Employee' : 'Employees'}`, onAction: () => jump('co-results') })
   if (admin && d.seats[0] / d.seats[1] >= 0.9)
-    items.push({ id: 'seats', sev: 'warning', text: `You are using ${fmt(d.seats[0])} of ${fmt(d.seats[1])} seats. New employees can't be added once you reach the limit.`, meta: 'Seat limit', action: 'Manage Seats', onAction: () => {} })
-  if (scenario === 'new' && admin)
-    items.push({ id: 'people', sev: 'info', text: 'Add or import your team so you can start your first evaluation round.', meta: 'Only you so far', action: 'Add Employees', onAction: () => {} })
-  if (setupOpen)
-    items.push({ id: 'setup', sev: 'info', text: 'Finish setting up your company so rounds run smoothly.', meta: `${setupDone} of ${d.setup.length} done`, action: 'Continue Setup', onAction: () => { setSetupHidden(false); window.setTimeout(() => jump('co-setup'), 50) } })
+    items.push({ id: 'seats', sev: 'warning', title: 'You are close to your seat limit', detail: `${fmt(d.seats[0])} of ${fmt(d.seats[1])} seats are used. New employees can't be added once you reach it.`, meta: 'Seat limit', action: 'Manage Seats', onAction: () => {} })
+  // only when the Finish Setting Up card is hidden — otherwise the card itself is the reminder
+  if (setupOpen && setupHidden)
+    items.push({ id: 'setup', sev: 'info', title: 'Finish setting up your company', detail: 'A complete setup keeps rounds running smoothly.', meta: `${setupDone} of ${d.setup.length} done`, action: 'Continue Setup', onAction: () => { setSetupHidden(false); window.setTimeout(() => jump('co-setup'), 50) } })
   if (admin && rounds.length === 0 && d.completed.length > 0)
-    items.push({ id: 'idle', sev: 'info', text: `No round is running. The last round closed and was published on ${latest.published}.`, meta: 'No active rounds', action: 'Start Evaluation Round', onAction: () => {} })
+    items.push({ id: 'idle', sev: 'info', title: 'No round is running', detail: `The last round was published on ${latest.published}.`, meta: 'No active rounds', action: 'Start Evaluation Round', onAction: () => {} })
   const rank = { critical: 0, warning: 1, info: 2 }
   items.sort((a, b) => rank[a.sev] - rank[b.sev])
 
@@ -305,33 +304,31 @@ function Columns({ cards, balanceKey }: { cards: ColCard[]; balanceKey: string }
   const first = rounds[0]
   const summary =
     scenario === 'new'
-      ? 'Welcome to Ensido. Finish setting up your company, then start your first evaluation round.'
+      ? 'Nothing needs your attention yet. Finish setting up, then start your first evaluation round.'
       : !first
         ? latest
           ? `No rounds are running${team ? ' for your teams' : ''}. Results for ${latest.title} are ready to review.`
           : 'No rounds are running yet.'
-        : (first.due < 0
-            ? `${first.title} is ${-first.due} days past its deadline${rounds.length > 1 ? `, and ${rounds.length - 1} more round${rounds.length > 2 ? 's are' : ' is'} running` : ''}.`
-            : `${first.title} closes in ${first.due} days with ${first.pct}% of forms submitted.`) + (d.completed.length === 0 ? ' Results show here once it closes.' : '')
+        : `You have ${items.length || 'no'} item${items.length === 1 ? '' : 's'} that need${items.length === 1 ? 's' : ''} your attention and ${rounds.length} active evaluation round${rounds.length === 1 ? '' : 's'}.` + (d.completed.length === 0 ? ' Results show here once a round closes.' : '')
+  const critN = items.filter((i) => i.sev === 'critical').length
   const tiles: Tile[] = [
-    { label: 'Active rounds', value: rounds.length, suffix: '', hint: !rounds.length ? 'No rounds running' : overdueN ? `${overdueN} overdue${nextOpen ? ` · next deadline in ${nextOpen.due} days` : ''}` : nextOpen ? `Next deadline in ${nextOpen.due} days` : 'All forms submitted', dot: !rounds.length ? 'var(--color-light-text)' : overdueN || (nextOpen && nextOpen.due <= 3) ? 'var(--color-danger)' : 'var(--color-primary-light)', target: 'co-rounds' },
-    { label: 'Forms submitted', value: pctAll, suffix: rounds.length ? '%' : '', hint: rounds.length ? `${fmt(subTotal)} of ${fmt(formsTotal)} in active rounds` : 'Appears when a round starts', dot: !rounds.length ? 'var(--color-light-text)' : pctAll >= 80 ? 'var(--color-success)' : pctAll > 50 ? 'var(--color-warning)' : 'var(--color-danger)', target: 'co-rounds', empty: !rounds.length },
+    { label: 'Needs your attention', value: items.length, suffix: '', hint: items.length ? 'Most urgent first' : 'All clear', dot: critN ? 'var(--color-danger)' : items.some((i) => i.sev === 'warning') ? 'var(--color-warning)' : items.length ? 'var(--color-primary-light)' : 'var(--color-success)', target: 'co-attention' },
+    { label: 'Active rounds', value: rounds.length, suffix: '', hint: !rounds.length ? 'No rounds running' : overdueN ? `${overdueN} overdue · Open in Evaluation Rounds` : 'Open in Evaluation Rounds', dot: !rounds.length ? 'var(--color-light-text)' : overdueN || (nextOpen && nextOpen.due <= 3) ? 'var(--color-danger)' : 'var(--color-primary-light)', target: 'co-rounds' },
+    { label: 'Forms submitted', value: pctAll, suffix: rounds.length ? '%' : '', hint: rounds.length ? `${fmt(subTotal)} of ${fmt(formsTotal)} in active rounds · ${fmt(formsTotal - subTotal)} pending` : 'Appears when a round starts', dot: !rounds.length ? 'var(--color-light-text)' : pctAll >= 80 ? 'var(--color-success)' : pctAll > 50 ? 'var(--color-warning)' : 'var(--color-danger)', target: 'co-rounds', empty: !rounds.length },
   ]
-  tiles.push(
-    { label: 'Needs your attention', value: items.length, suffix: '', hint: items.length ? (items.some((i) => i.sev === 'critical') ? `${items.filter((i) => i.sev === 'critical').length} critical` : 'Nothing critical') : 'All clear', dot: items.some((i) => i.sev === 'critical') ? 'var(--color-danger)' : items.some((i) => i.sev === 'warning') ? 'var(--color-warning)' : items.length ? 'var(--color-primary-light)' : 'var(--color-success)', target: 'co-attention' })
 
   /* ---------- key numbers ---------- */
-  const kpis: { label: string; value: string; note: string; delta?: number }[] = team
+  const kpis: Kpi[] = team
     ? [
         { label: 'Team members', value: fmt(d.team.members), note: 'vs last month', delta: d.team.delta },
-        { label: 'Completed rounds', value: fmt(d.completedCount), note: 'with your teams in them' },
-        { label: 'New joiners · 30 days', value: fmt(d.team.newJoiners), note: 'in your teams' },
+        { label: 'Total completed rounds', value: fmt(d.completedCount), note: 'with your teams in them' },
+        { label: 'New joiners, 30 days', value: fmt(d.team.newJoiners), note: 'in your teams' },
       ]
     : [
-        { label: 'Active employees', value: fmt(d.employees), note: scenario === 'new' ? 'You are the first one here' : 'vs last month', delta: d.employeesDelta || undefined },
-        { label: 'Completed rounds', value: fmt(d.completedCount), note: d.completedCount ? 'all time' : 'None yet' },
-        { label: 'New joiners · 30 days', value: fmt(d.newJoiners), note: scenario === 'new' ? 'Including you' : 'vs previous 30 days', delta: d.newJoinersDelta || undefined },
-        { label: 'Seats used', value: `${fmt(d.seats[0])} / ${fmt(d.seats[1])}`, note: d.seats[0] / d.seats[1] >= 0.9 ? 'Close to your plan limit' : 'On your current plan' },
+        { label: 'Total employees', value: fmt(d.employees), note: scenario === 'new' ? 'You are the first one here' : 'vs last month', delta: d.employeesDelta || undefined },
+        { label: 'Total completed rounds', value: fmt(d.completedCount), note: d.completedCount ? 'all time' : 'None yet' },
+        { label: 'New joiners, 30 days', value: fmt(d.newJoiners), note: scenario === 'new' ? 'Including you' : 'vs previous 30 days', delta: d.newJoinersDelta || undefined },
+        { label: 'Seats used', value: `${fmt(d.seats[0])} / ${fmt(d.seats[1])}`, note: d.seats[0] / d.seats[1] >= 0.9 ? 'Close to your plan limit' : 'On your current plan', warn: d.seats[0] / d.seats[1] >= 0.9 },
       ]
 
   /* ---------- actions ---------- */
@@ -396,7 +393,8 @@ function Columns({ cards, balanceKey }: { cards: ColCard[]; balanceKey: string }
       <CompanyHero
         team={team}
         title={team ? 'Your Teams' : 'Trianglz'}
-        subtitle={team ? 'Engineering · Mobile, Backend and QA teams · 18 employees' : `Company overview · ${fmt(d.employees)} employee${d.employees === 1 ? '' : 's'}`}
+        subtitle={team ? `${fmt(d.team.members)} employees` : ''}
+        admin={admin}
         summary={summary}
         urgent={items.some((i) => i.sev === 'critical')}
         tiles={tiles}
@@ -497,8 +495,8 @@ function Columns({ cards, balanceKey }: { cards: ColCard[]; balanceKey: string }
    organization's logo and name, a status line, and the numbers first, so users always know which view they are in. */
 
 type Tile = { label: string; value: number; suffix: string; hint: string; dot: string; target: string; empty?: boolean }
-type Kpi = { label: string; value: string; note: string; delta?: number }
-function CompanyHero({ team, title, subtitle, summary, urgent, tiles, kpis, kpiErr, onRetryKpi, loading, jump, latest }: { team: boolean; title: string; subtitle: string; summary: string; urgent: boolean; tiles: Tile[]; kpis: Kpi[]; kpiErr: boolean; onRetryKpi: () => void; loading: boolean; jump: (id: string) => void; latest: { avg: number; short: string; delta: number | null; prevShort?: string } | null }) {
+type Kpi = { label: string; value: string; note: string; delta?: number; warn?: boolean }
+function CompanyHero({ team, admin, title, subtitle, summary, urgent, tiles, kpis, kpiErr, onRetryKpi, loading, jump, latest }: { team: boolean; admin: boolean; title: string; subtitle: string; summary: string; urgent: boolean; tiles: Tile[]; kpis: Kpi[]; kpiErr: boolean; onRetryKpi: () => void; loading: boolean; jump: (id: string) => void; latest: { avg: number; short: string; delta: number | null; prevShort?: string } | null }) {
   const cat = latest ? bandOf(latest.avg) : null
   const tile = 'rise group relative flex cursor-pointer flex-col gap-1.5 rounded-xl border border-grey-200 bg-card px-4 py-3.5 text-left shadow-card transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-primary-light hover:shadow-focus-card'
   return (
@@ -518,9 +516,19 @@ function CompanyHero({ team, title, subtitle, summary, urgent, tiles, kpis, kpiE
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <p className="rise flex flex-wrap items-center gap-2 text-xs leading-4 text-light-text">
               Monday, 12 October 2026
+              {subtitle && <span className="rounded-full border border-grey-200 bg-card px-2 py-0.5 text-2xs leading-3.5 font-medium text-body-text">{subtitle}</span>}
             </p>
             <h2 id="co-hero-title" className="rise text-display leading-9 font-bold text-heading" style={{ animationDelay: '60ms' }}>{title}</h2>
-            <p className="rise text-sm leading-5 text-body-text" style={{ animationDelay: '100ms' }}>{subtitle}</p>
+          </div>
+          <div className="rise flex flex-wrap items-center gap-3" style={{ animationDelay: '100ms' }}>
+            <button type="button" onClick={() => jump('co-rounds')} className="flex h-10.5 cursor-pointer items-center gap-3 rounded-lg border border-primary bg-card px-4.5 text-sm font-medium text-primary transition-colors hover:bg-row-hover">
+              <Icon name="eye" size={20} /> View All Rounds
+            </button>
+            {admin && (
+              <button type="button" className="flex h-10.5 cursor-pointer items-center gap-2 rounded-lg bg-primary px-4.5 text-sm font-medium text-white shadow-primary transition-colors hover:bg-primary-dark">
+                <Icon name="plus" size={18} color="var(--color-white)" /> Start Evaluation Round
+              </button>
+            )}
           </div>
         </div>
 
@@ -545,13 +553,13 @@ function CompanyHero({ team, title, subtitle, summary, urgent, tiles, kpis, kpiE
                 {t.label}
               </span>
               {loading ? <Skel className="my-1 h-7 w-12" /> : <span className="text-3xl leading-9 font-bold text-heading">{t.empty ? '—' : <><CountUp value={t.value} />{t.suffix}</>}</span>}
-              <span className="text-xs leading-4 text-light-text">{loading ? 'Loading' : t.hint}</span>
+              <span className="w-full truncate text-xs leading-4 text-light-text" title={t.hint}>{loading ? 'Loading' : t.hint}</span>
             </button>
           ))}
           <button type="button" onClick={() => jump('co-results')} className={tile} style={{ animationDelay: '480ms' }}>
             <span className="flex items-center gap-2 text-xs leading-4 font-medium text-light-text">
               <Dot color={loading || !cat ? 'var(--color-grey-200)' : cat.color} />
-              {latest ? `Average score · ${latest.short}` : 'Average score'}
+              {latest ? 'Average score · last round' : 'Average score'}
             </span>
             {loading ? (
               <Skel className="my-1 h-7 w-16" />
@@ -567,9 +575,9 @@ function CompanyHero({ team, title, subtitle, summary, urgent, tiles, kpis, kpiE
               {loading ? 'Loading' : latest && cat ? (
                 <>
                   {cat.label}
-                  {latest.delta != null && <span className="font-medium" style={{ color: latest.delta >= 0 ? 'var(--color-success-dark)' : 'var(--color-danger-dark)' }}> · {latest.delta >= 0 ? '+' : ''}{latest.delta.toFixed(1)} pts</span>}
+                  {latest.delta != null && <> · {latest.delta >= 0 ? '+' : ''}{latest.delta.toFixed(1)} pts vs previous round</>}
                 </>
-              ) : 'After your first round closes'}
+              ) : 'After your first round'}
             </span>
           </button>
         </div>
@@ -599,7 +607,7 @@ function CompanyHero({ team, title, subtitle, summary, urgent, tiles, kpis, kpiE
                         {k.delta >= 0 ? '+' : '−'}{Math.abs(k.delta)}
                       </span>
                     )}
-                    <span className="text-2xs leading-3.5 text-light-text">{k.note}</span>
+                    <span className={`text-2xs leading-3.5 ${k.warn ? 'text-danger-dark' : 'text-light-text'}`}>{k.note}</span>
                   </span>
                 )}
               </div>

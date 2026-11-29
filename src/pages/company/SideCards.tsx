@@ -7,50 +7,55 @@ import { type RoundVM } from './RoundsCard'
 /* ---------- Needs Your Attention ---------- */
 
 export type Sev = 'critical' | 'warning' | 'info'
-export type AttentionItem = { id: string; sev: Sev; text: string; meta: string; action: string; onAction: () => void; primary?: boolean }
-const SEV: Record<Sev, { label: string; bg: string; stroke: string; fg: string; dot: string }> = {
-  critical: { label: 'Critical', bg: 'var(--color-danger-bg)', stroke: 'var(--color-danger-stroke)', fg: 'var(--color-danger-dark)', dot: 'var(--color-danger)' },
-  warning: { label: 'Warning', bg: 'var(--color-warning-bg)', stroke: 'var(--color-warning-stroke)', fg: 'var(--color-warning-fg)', dot: 'var(--color-warning)' },
-  info: { label: 'Info', bg: 'var(--color-info-bg)', stroke: 'var(--color-info-stroke)', fg: 'var(--color-info-dark)', dot: 'var(--color-info)' },
+export type AttentionItem = { id: string; sev: Sev; title: string; detail: string; meta: string; action: string; onAction: () => void; primary?: boolean }
+const SEV: Record<Sev, { bg: string; stroke: string; fg: string }> = {
+  critical: { bg: 'var(--color-danger-bg)', stroke: 'var(--color-danger-stroke)', fg: 'var(--color-danger)' },
+  warning: { bg: 'var(--color-warning-bg)', stroke: 'var(--color-warning-stroke)', fg: 'var(--color-warning-fg)' },
+  info: { bg: 'var(--color-info-bg)', stroke: 'var(--color-info-stroke)', fg: 'var(--color-info)' },
 }
 
+// Figma "Needs Your Attention" (30680:293): built like My Dashboard's "Latest Updates" — "Needs Action" for critical
+// items (highlighted, red dot), "Heads Up" for the rest; each item = title, one line of detail, status and a link.
 export function AttentionCard({ items, loading }: { items: AttentionItem[]; loading: boolean }) {
-  const scroll = items.length > 3
+  const crit = items.filter((i) => i.sev === 'critical')
+  const rest = items.filter((i) => i.sev !== 'critical')
+  const scroll = items.length > 4
+  const Item = ({ a }: { a: AttentionItem }) => {
+    const s = SEV[a.sev]
+    const hot = a.sev === 'critical'
+    return (
+      <div role="listitem" className={`flex shrink-0 items-start gap-3 rounded-lg px-3 py-2.5 ${hot ? 'bg-row-hover' : 'bg-white'}`}>
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full border" style={{ background: s.bg, borderColor: s.stroke }}><Icon name="target" color={s.fg} /></span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className={`text-sm leading-5 text-heading ${hot ? 'font-semibold' : 'font-medium'}`}>{a.title}</span>
+          <span className="text-sm leading-5 text-body-text">{a.detail}</span>
+          <span className="flex flex-wrap items-center gap-x-2 text-xs leading-4 text-light-text">
+            {a.meta}
+            <button type="button" onClick={a.onAction} className="inline-flex cursor-pointer items-center gap-1 font-medium text-primary hover:text-primary-dark">{a.action} <Icon name="arrow" size={12} /></button>
+          </span>
+        </span>
+        {hot && <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-danger" />}
+      </div>
+    )
+  }
   return (
-    <Card id="co-attention" busy={loading} title={<>Needs Your Attention{!loading && items.length > 0 && <span className={`rounded-full px-2 py-0.5 text-xs leading-4 font-medium text-white ${items.some((i) => i.sev === 'critical') ? 'bg-danger' : 'bg-primary'}`}>{items.length}</span>}</>} sub={loading ? undefined : items.length ? `Most urgent first${items.length > 3 ? ' · scroll to see all' : ''}` : undefined} gap="gap-3">
+    <Card id="co-attention" busy={loading} title={<>Needs Your Attention{!loading && items.length > 0 && <span className={`rounded-full px-2 py-0.5 text-xs leading-4 font-medium text-white ${crit.length ? 'bg-danger' : 'bg-primary'}`}>{items.length}</span>}</>} gap="gap-3">
       {loading ? (
-        [0, 1, 2, 3].map((i) => <Skel key={i} className="h-19 rounded-lg" />)
+        [0, 1, 2, 3].map((i) => (
+          <div key={i} className="flex gap-3 p-3">
+            <span className="size-8 shrink-0 rounded-full bg-grey-200" />
+            <span className="flex flex-1 flex-col gap-2"><Skel className="h-3 w-1/2" /><Skel className="h-2.5 w-11/12" /><Skel className="h-2 w-1/4" /></span>
+          </div>
+        ))
       ) : items.length === 0 ? (
         <Empty icon="check" title="All Clear" text="Nothing needs your action right now. New issues with rounds, results or setup show up here." />
       ) : (
-        // Scrolls inside the card (no "Show more"): about 3½ items show, so the cut-off item hints there is more
-        // when the card is stretched to end level with the other column, the list grows (still scrolling) instead of leaving space
         <div className="relative -mx-1 flex min-h-0 flex-1 flex-col">
-          <div role="list" tabIndex={scroll ? 0 : undefined} aria-label={scroll ? `${items.length} items, scroll for more` : undefined} className={`flex flex-col gap-3 px-1 ${scroll ? 'thin-scroll max-h-104 overflow-y-auto overscroll-contain pb-4 xl:[[data-grow]_&]:max-h-none xl:[[data-grow]_&]:min-h-104 xl:[[data-grow]_&]:flex-1 xl:[[data-grow]_&]:basis-0 focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-primary' : ''}`}>
-          {items.map((a) => {
-            const s = SEV[a.sev]
-            return (
-              <div key={a.id} role="listitem" className="flex shrink-0 flex-col gap-2.5 rounded-tile border p-3.5" style={{ borderColor: a.sev === 'critical' ? s.stroke : 'var(--color-grey-200)', background: a.sev === 'critical' ? 'var(--color-danger-surface)' : 'var(--color-card)' }}>
-                <div className="flex items-start gap-2.5">
-                  <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: s.dot }} />
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <p className="text-sm leading-5 text-heading">{a.text}</p>
-                    <span className="flex flex-wrap items-center gap-2 text-xs leading-4 text-light-text">
-                      <Chip tone={s}>{s.label}</Chip>
-                      {a.meta}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  {a.primary ? (
-                    <button type="button" onClick={a.onAction} className="h-8 cursor-pointer rounded-lg bg-primary px-3.5 text-xs-plus font-medium text-white transition-colors hover:bg-primary-dark">{a.action}</button>
-                  ) : (
-                    <TextLink arrow onClick={a.onAction}>{a.action}</TextLink>
-                  )}
-                </div>
-              </div>
-            )
-          })}
+          <div role="list" tabIndex={scroll ? 0 : undefined} aria-label={scroll ? `${items.length} items, scroll for more` : undefined} className={`flex flex-col gap-2 px-1 ${scroll ? 'thin-scroll max-h-120 overflow-y-auto overscroll-contain pb-4 xl:[[data-grow]_&]:max-h-none xl:[[data-grow]_&]:min-h-120 xl:[[data-grow]_&]:flex-1 xl:[[data-grow]_&]:basis-0 focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-primary' : ''}`}>
+            {crit.length > 0 && <p className="px-1 text-xs leading-4 font-semibold text-danger-dark">Needs Action</p>}
+            {crit.map((a) => <Item key={a.id} a={a} />)}
+            {rest.length > 0 && <p className={`px-1 text-xs leading-4 font-semibold text-light-text ${crit.length ? 'pt-1' : ''}`}>Heads Up</p>}
+            {rest.map((a) => <Item key={a.id} a={a} />)}
           </div>
           {scroll && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-0 h-6 bg-linear-to-t from-card to-transparent" />}
         </div>
