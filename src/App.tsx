@@ -5,7 +5,6 @@ import { TopBar, type ThemePref } from './components/TopBar'
 import { USERS, type Role } from './data/company'
 import { CompanyDashboardPage } from './pages/CompanyDashboardPage'
 import { DashboardPage } from './pages/DashboardPage'
-import { Icon } from './pages/dashboard/shared'
 
 // Signed-in user (prototype). In production role + user come from the session.
 // Employees only have My Dashboard; Managers and Super Admins switch between My Dashboard and Company Dashboard.
@@ -94,16 +93,7 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onMenu={() => setNavOpen(true)} user={user} theme={theme} setTheme={setTheme} />
         <main className="page-in flex-1 px-4 pb-10 sm:px-6">
-          <PageTitle
-            title="Dashboard"
-            aside={
-              company && role === 'admin' && (
-                <button type="button" className="flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-primary-dark">
-                  <Icon name="plus" /> Start Evaluation Round
-                </button>
-              )
-            }
-          />
+          <PageTitle title="Dashboard" />
           {tabs}
           {company ? (
             <CompanyDashboardPage key={role} role={role as Exclude<Role, 'employee'>} rolePicker={rolePicker} />
