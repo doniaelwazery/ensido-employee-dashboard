@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { completionUnits, dayStr, unitCompletion, type Joiner, type OverdueEvaluator, type SetupStep } from '../../data/company'
 import { Card, Chip, Empty, Icon, Ring, Skel, TextLink } from '../dashboard/shared'
 import { Avatar } from './ResultsCard'
+import { TabSwitch } from './InsightCards'
 import { type RoundVM } from './RoundsCard'
 
 /* ---------- Needs Your Attention ---------- */
@@ -163,113 +165,106 @@ export function JoinersCard({ joiners, loading, admin, you, error, onRetry }: { 
   )
 }
 
-/* ---------- Overdue Evaluators (proposed section) ---------- */
+/* ---------- Round Progress (Figma: one card, tabs By evaluator / By department) — why the running rounds are slow ---------- */
 
-export function OverdueCard({ people, rounds, team, reminded, onRemind, onRemindAll }: { people: OverdueEvaluator[]; rounds: RoundVM[]; team: boolean; reminded: Record<string, boolean>; onRemind: (p: OverdueEvaluator) => void; onRemindAll: (ps: OverdueEvaluator[]) => void }) {
+const heat = (v: number) => (v >= 80 ? { bg: 'var(--color-success-bg)', fg: 'var(--color-success-dark)' } : v >= 50 ? { bg: 'var(--color-warning-bg)', fg: 'var(--color-warning-fg)' } : { bg: 'var(--color-danger-bg)', fg: 'var(--color-danger-dark)' })
+
+export function RoundProgressCard({ people, rounds, team, reminded, onRemind, onRemindAll }: { people: OverdueEvaluator[]; rounds: RoundVM[]; team: boolean; reminded: Record<string, boolean>; onRemind: (p: OverdueEvaluator) => void; onRemindAll: (ps: OverdueEvaluator[]) => void }) {
+  const [tab, setTab] = useState<'ev' | 'dept'>('ev')
   const live = people.filter((p) => p.rounds.some((id) => rounds.some((r) => r.id === id)))
   const left = live.filter((p) => !reminded[p.id])
   const forms = live.reduce((s, p) => s + p.forms, 0)
-  return (
-    <Card
-      id="co-evaluators"
-      title="Overdue Evaluators"
-      sub={live.length ? `${live.length} people hold ${forms} pending forms across active rounds` : undefined}
-      aside={left.length > 0 && <button type="button" onClick={() => onRemindAll(left)} className="flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-white transition-colors hover:bg-primary-dark"><Icon name="bell" size={15} color="var(--color-white)" /> Remind All ({left.length})</button>}
-      gap="gap-2"
-    >
-      {live.length === 0 ? (
-        <Empty icon="check" title="Everyone Is on Track" text="No evaluator has pending forms in the active rounds." />
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-grey-200">
-          <table className="w-full min-w-140 text-left text-sm leading-5">
-            <thead className="bg-grey-light">
-              <tr className="text-xs leading-4 text-body-text">
-                <th scope="col" className="px-3 py-2 font-medium">Evaluator</th>
-                <th scope="col" className="px-3 py-2 font-medium">Pending forms</th>
-                <th scope="col" className="px-3 py-2 font-medium">Waiting since</th>
-                {!team && <th scope="col" className="px-3 py-2 font-medium">Manager</th>}
-                <th scope="col" className="px-3 py-2"><span className="sr-only">Action</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {live.map((p) => {
-                const age = -p.since
-                const n = p.rounds.filter((id) => rounds.some((r) => r.id === id)).length
-                const hot = p.forms >= 8 ? { bg: 'var(--color-danger-bg)', fg: 'var(--color-danger-dark)' } : p.forms >= 6 ? { bg: 'var(--color-warning-bg)', fg: 'var(--color-warning-fg)' } : { bg: 'var(--color-grey-150)', fg: 'var(--color-body-text)' }
-                return (
-                  <tr key={p.id} className="border-t border-grey-200">
-                    <td className="px-3 py-2">
-                      <span className="flex items-center gap-2.5">
-                        <span className="rounded-full border-2 border-primary-light"><Avatar name={p.name} size={28} /></span>
-                        <span className="flex flex-col">
-                          <span className="font-medium text-heading">{p.name}</span>
-                          <span className="text-xs leading-4 text-light-text">{p.unit} · {n} round{n === 1 ? '' : 's'}</span>
-                        </span>
-                      </span>
-                    </td>
-                    <td className="px-3 py-2"><span className="inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold" style={{ background: hot.bg, color: hot.fg }}>{p.forms}</span></td>
-                    <td className="px-3 py-2 whitespace-nowrap text-danger-dark">{dayStr(p.since, false)} · {age} days</td>
-                    {!team && <td className="px-3 py-2 whitespace-nowrap text-body-text">{p.manager}</td>}
-                    <td className="px-3 py-2 text-right">
-                      {reminded[p.id] ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs leading-4 font-medium text-success-dark"><Icon name="check" size={14} sw={2.6} /> Reminded</span>
-                      ) : (
-                        <button type="button" onClick={() => onRemind(p)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-primary bg-white px-3 text-xs-plus font-medium text-primary hover:bg-row-hover"><Icon name="bell" size={14} /> Remind</button>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Card>
-  )
-}
-
-/* ---------- Completion by Department / Team — heat table, one column per active round (proposed section) ---------- */
-
-const heat = (v: number) => (v >= 80 ? { bg: 'var(--color-success-bg)', fg: 'var(--color-success-dark)' } : v >= 50 ? { bg: 'var(--color-warning-bg)', fg: 'var(--color-warning-fg)' } : { bg: 'var(--color-danger-bg)', fg: 'var(--color-danger-dark)' })
-export function CompletionCard({ rounds, team }: { rounds: RoundVM[]; team: boolean }) {
   const units = completionUnits(team)
   const cols = rounds.slice(0, 4)
   const word = team ? 'Team' : 'Department'
   const legend = [['var(--color-danger-bg)', 'Below 50%'], ['var(--color-warning-bg)', '50–79%'], ['var(--color-success-bg)', '80% or more']]
   return (
     <Card
-      title={`Completion by ${word}`}
-      sub="Share of forms submitted in each active round"
-      aside={
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs leading-3.5 text-light-text">
-          {legend.map(([c, l]) => <span key={l} className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-black/5" style={{ background: c }} />{l}</span>)}
-          <span>— Not in round</span>
-        </span>
-      }
+      id="co-evaluators"
+      title="Round Progress"
+      sub={tab === 'ev' ? `Why rounds are slow · ${live.length} evaluators hold ${forms} pending forms` : `Why rounds are slow · share of forms submitted per ${word.toLowerCase()}`}
+      aside={tab === 'ev' && left.length > 0 && <button type="button" onClick={() => onRemindAll(left)} className="flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-white transition-colors hover:bg-primary-dark"><Icon name="bell" size={15} color="var(--color-white)" /> Remind All ({left.length})</button>}
       gap="gap-3"
     >
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-120 table-fixed border-separate border-spacing-1 text-sm leading-5">
-          <thead>
-            <tr className="text-xs leading-4 text-body-text">
-              <th scope="col" className="w-36 px-2 py-1.5 text-left font-medium">{word}</th>
-              {cols.map((r) => <th key={r.id} scope="col" className="truncate px-2 py-1.5 text-center font-medium" title={r.title}>{r.title}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {units.map((u) => (
-              <tr key={u}>
-                <th scope="row" className="px-2 py-2 text-left font-normal text-heading">{u}</th>
-                {cols.map((r) => {
-                  const v = unitCompletion(r.id, team).find(([n]) => n === u)?.[1] ?? null
-                  const t = v == null ? null : heat(v)
-                  return <td key={r.id} className="rounded-md py-2 text-center text-xs font-semibold" style={t ? { background: t.bg, color: t.fg } : { color: 'var(--color-light-text)' }}>{v == null ? '—' : `${v}%`}</td>
+      <TabSwitch value={tab} onChange={setTab} options={[['ev', 'By evaluator'], ['dept', `By ${word.toLowerCase()}`]]} label="Round progress view" />
+      {tab === 'ev' ? (
+        live.length === 0 ? (
+          <Empty icon="check" title="Everyone Is on Track" text="No evaluator has pending forms in the active rounds." />
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-grey-200">
+            <table className="w-full min-w-140 text-left text-sm leading-5">
+              <thead className="bg-grey-light">
+                <tr className="text-xs leading-4 text-body-text">
+                  <th scope="col" className="px-3 py-2 font-medium">Evaluator</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Pending forms</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Waiting since</th>
+                  {!team && <th scope="col" className="px-3 py-2 font-medium">Manager</th>}
+                  <th scope="col" className="px-3 py-2"><span className="sr-only">Action</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {live.map((p) => {
+                  const age = -p.since
+                  const n = p.rounds.filter((id) => rounds.some((r) => r.id === id)).length
+                  const hot = p.forms >= 8 ? { bg: 'var(--color-danger-bg)', fg: 'var(--color-danger-dark)' } : p.forms >= 6 ? { bg: 'var(--color-warning-bg)', fg: 'var(--color-warning-fg)' } : { bg: 'var(--color-grey-150)', fg: 'var(--color-body-text)' }
+                  return (
+                    <tr key={p.id} className="border-t border-grey-200">
+                      <td className="px-3 py-2">
+                        <span className="flex items-center gap-2.5">
+                          <span className="rounded-full border-2 border-primary-light"><Avatar name={p.name} size={28} /></span>
+                          <span className="flex flex-col">
+                            <span className="font-medium text-heading">{p.name}</span>
+                            <span className="text-xs leading-4 text-light-text">{p.unit} · {n} round{n === 1 ? '' : 's'}</span>
+                          </span>
+                        </span>
+                      </td>
+                      <td className="px-3 py-2"><span className="inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold" style={{ background: hot.bg, color: hot.fg }}>{p.forms}</span></td>
+                      <td className="px-3 py-2 whitespace-nowrap text-danger-dark">{dayStr(p.since, false)} · {age} days</td>
+                      {!team && <td className="px-3 py-2 whitespace-nowrap text-body-text">{p.manager}</td>}
+                      <td className="px-3 py-2 text-right">
+                        {reminded[p.id] ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs leading-4 font-medium text-success-dark"><Icon name="check" size={14} sw={2.6} /> Reminded</span>
+                        ) : (
+                          <button type="button" onClick={() => onRemind(p)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-primary bg-white px-3 text-xs-plus font-medium text-primary hover:bg-row-hover"><Icon name="bell" size={14} /> Remind</button>
+                        )}
+                      </td>
+                    </tr>
+                  )
                 })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+              </tbody>
+            </table>
+          </div>
+        )
+      ) : (
+        <>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs leading-3.5 text-light-text">
+            {legend.map(([c, l]) => <span key={l} className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-black/5" style={{ background: c }} />{l}</span>)}
+            <span>— Not in round</span>
+          </span>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-120 table-fixed border-separate border-spacing-1 text-sm leading-5">
+              <thead>
+                <tr className="text-xs leading-4 text-body-text">
+                  <th scope="col" className="w-36 px-2 py-1.5 text-left font-medium">{word}</th>
+                  {cols.map((r) => <th key={r.id} scope="col" className="truncate px-2 py-1.5 text-center font-medium" title={r.title}>{r.title}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {units.map((u) => (
+                  <tr key={u}>
+                    <th scope="row" className="px-2 py-2 text-left font-normal text-heading">{u}</th>
+                    {cols.map((r) => {
+                      const v = unitCompletion(r.id, team).find(([n]) => n === u)?.[1] ?? null
+                      const t = v == null ? null : heat(v)
+                      return <td key={r.id} className="rounded-md py-2 text-center text-xs font-semibold" style={t ? { background: t.bg, color: t.fg } : { color: 'var(--color-light-text)' }}>{v == null ? '—' : `${v}%`}</td>
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </Card>
   )
 }

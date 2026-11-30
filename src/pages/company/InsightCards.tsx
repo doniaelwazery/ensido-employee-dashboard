@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { type Gap, type Mover } from '../../data/company'
 import { Card, Chip, Empty, Icon, TextLink, type PATHS } from '../dashboard/shared'
 import { Avatar } from './ResultsCard'
@@ -31,6 +32,31 @@ export function TrendsCard({ rows, team }: { rows: [string, number, number][]; t
   )
 }
 
+function TrendsBody({ rows, team }: { rows: [string, number, number][]; team: boolean }) {
+  const W = 320, H = 120, lo = 60, hi = 100
+  const x = (i: number) => (rows.length < 2 ? W / 2 : (i / (rows.length - 1)) * W)
+  const y = (v: number) => H - ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * H
+  const path = (k: 1 | 2) => rows.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(r[k]).toFixed(1)}`).join(' ')
+  return (
+    <>
+      {(
+        <>
+          <svg role="img" aria-label={`${team ? 'Your teams' : 'Company'}: ${rows.map((r) => `${r[0]} average ${r[1]}%, participation ${r[2]}%`).join('; ')}`} viewBox={`-6 -6 ${W + 12} ${H + 12}`} className="h-36 w-full overflow-visible">
+            {[0, 0.5, 1].map((g) => <line key={g} x1={0} x2={W} y1={g * H} y2={g * H} stroke="var(--color-grey-200)" strokeDasharray="3 4" />)}
+            <path d={path(2)} fill="none" stroke="var(--color-success)" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            <path d={path(1)} fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          </svg>
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs leading-4 text-body-text">
+            <span className="flex items-center gap-2"><span className="h-0.5 w-4 rounded bg-primary" />Average score</span>
+            <span className="flex items-center gap-2"><span className="h-0.5 w-4 rounded bg-success" />Participation rate</span>
+          </div>
+        </>
+      )}
+      <p className="text-2xs leading-3.5 text-light-text">Needs a trends endpoint for the last 6 rounds.</p>
+    </>
+  )
+}
+
 /* ---------- Biggest Movers ---------- */
 export function MoversCard({ up, down, label }: { up: Mover[]; down: Mover[]; label: string }) {
   const Group = ({ title, list, good }: { title: string; list: Mover[]; good: boolean }) => (
@@ -61,6 +87,36 @@ export function MoversCard({ up, down, label }: { up: Mover[]; down: Mover[]; la
   )
 }
 
+function MoversBody({ up, down, label }: { up: Mover[]; down: Mover[]; label: string }) {
+  const Group = ({ title, list, good }: { title: string; list: Mover[]; good: boolean }) => (
+    <div className="flex flex-col">
+      <p className="flex items-center gap-1.5 pb-1 text-xs leading-4 font-semibold" style={{ color: good ? 'var(--color-success-dark)' : 'var(--color-danger-dark)' }}>
+        <Icon name="up" size={12} sw={2.6} className={good ? '' : 'rotate-180'} /> {title}
+      </p>
+      {list.map((m) => {
+        const d = m.to - m.from
+        return (
+          <div key={m.name} className="flex items-center gap-3 py-2">
+            <span className="rounded-full border-2 border-primary-light"><Avatar name={m.name} size={28} /></span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm leading-5 font-medium text-heading">{m.name}</span>
+              <span className="truncate text-xs leading-4 text-light-text">{m.unit} · {m.from}% → {m.to}%</span>
+            </span>
+            <Chip tone={good ? { bg: 'var(--color-success-bg)', stroke: 'var(--color-success-stroke)', fg: 'var(--color-success-dark)' } : { bg: 'var(--color-danger-bg)', stroke: 'var(--color-danger-stroke)', fg: 'var(--color-danger-dark)' }}>{d > 0 ? '+' : '−'}{Math.abs(d)}</Chip>
+          </div>
+        )
+      })}
+    </div>
+  )
+  return (
+    <div id="co-movers" className="flex flex-col gap-2">
+      <span className="text-xs leading-4 text-light-text">Biggest changes · {label}</span>
+      <Group title="Most Improved" list={up} good />
+      <Group title="Biggest Declines" list={down} good={false} />
+    </div>
+  )
+}
+
 /* ---------- Average Score by Department (proposed section): horizontal bars on a 50–100% scale + company average line ---------- */
 export function AvgByUnitCard({ units, avg, round, team }: { units: [string, number][]; avg: number; round: string; team: boolean }) {
   const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - 50) / 50) * 100))}%`
@@ -80,6 +136,28 @@ export function AvgByUnitCard({ units, avg, round, team }: { units: [string, num
       </div>
       <p className="flex items-center gap-2 text-2xs leading-3.5 text-light-text"><span className="h-3 w-px bg-heading/50" />{team ? 'Teams' : 'Company'} average {avg}%</p>
     </Card>
+  )
+}
+
+export function AvgByUnitBody({ units, avg, team }: { units: [string, number][]; avg: number; team: boolean }) {
+  const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - 50) / 50) * 100))}%`
+  return (
+    <div className="flex flex-col gap-3">
+      <span className="text-xs leading-4 text-light-text">Average score by {team ? 'team' : 'department'} · scale 50–100%</span>
+      <div role="img" aria-label={units.map(([n, v]) => `${n} ${v}%`).join(', ')} className="flex flex-col gap-2">
+        {[...units].sort((a, b) => b[1] - a[1]).map(([n, v]) => (
+          <div key={n} className="grid grid-cols-[8rem_1fr_3rem] items-center gap-3 text-xs leading-4">
+            <span className="truncate text-body-text" title={n}>{n}</span>
+            <span className="relative h-3.5 rounded-sm bg-grey-150">
+              <span className="fill-x absolute inset-y-0 left-0 rounded-sm" style={{ width: pos(v), background: v >= avg ? 'var(--color-success)' : 'var(--color-info)' }} />
+              <span aria-hidden="true" className="absolute -inset-y-1 w-px bg-heading/50" style={{ left: pos(avg) }} />
+            </span>
+            <span className="text-right font-semibold text-heading">{v}%</span>
+          </div>
+        ))}
+      </div>
+      <p className="flex items-center gap-2 text-2xs leading-3.5 text-light-text"><span className="h-3 w-px bg-heading/50" />{team ? 'Teams' : 'Company'} average {avg}%</p>
+    </div>
   )
 }
 
@@ -115,6 +193,7 @@ export function GapsCard({ gaps }: { gaps: Gap[] }) {
 /* ---------- ensidoMate Insights (PM: "Ensido AI Insights · Beta") ---------- */
 export type Insight = { tone: 'critical' | 'good' | 'warning'; text: string; link: string; target: string }
 export function AiInsightsCard({ insights, source, jump }: { insights: Insight[]; source: string; jump: (id: string) => void }) {
+  const [hidden, setHidden] = useState(false)
   const dot = { critical: 'var(--color-danger)', good: 'var(--color-success)', warning: 'var(--color-warning)' }
   return (
     <section
@@ -149,11 +228,14 @@ export function AiInsightsCard({ insights, source, jump }: { insights: Insight[]
             <span className="text-xs leading-4 text-light-text">{source} · Beta</span>
           </span>
         </div>
-        <button type="button" className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-primary bg-white px-3.5 text-sm font-medium text-primary transition-colors hover:bg-body-bg">
-          <Icon name="plus" size={14} /> Ask a Follow-up
-        </button>
+        <span className="flex items-center gap-4">
+          <button type="button" aria-expanded={!hidden} onClick={() => setHidden(!hidden)} className="cursor-pointer text-sm font-medium text-primary hover:text-primary-dark">{hidden ? 'Show insights' : 'Hide insights'}</button>
+          <button type="button" className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-primary bg-white px-3.5 text-sm font-medium text-primary transition-colors hover:bg-body-bg">
+            <Icon name="plus" size={14} /> Ask a Follow-up
+          </button>
+        </span>
       </div>
-      <div className={`relative grid grid-cols-1 gap-3 ${insights.length >= 3 ? '@2xl:grid-cols-3' : insights.length === 2 ? '@lg:grid-cols-2' : ''}`}>
+      {!hidden && <div className={`relative grid grid-cols-1 gap-3 ${insights.length >= 3 ? '@2xl:grid-cols-3' : insights.length === 2 ? '@lg:grid-cols-2' : ''}`}>
         {insights.map((x, i) => (
           <div key={i} className="rise flex flex-col justify-between gap-3 rounded-tile border border-grey-200 bg-card p-4" style={{ animationDelay: `${120 + i * 80}ms` }}>
             <p className="flex gap-2.5 text-sm leading-5 text-heading">
@@ -163,7 +245,7 @@ export function AiInsightsCard({ insights, source, jump }: { insights: Insight[]
             <TextLink arrow onClick={() => jump(x.target)} className="text-xs-plus">{x.link}</TextLink>
           </div>
         ))}
-      </div>
+      </div>}
     </section>
   )
 }
@@ -186,6 +268,35 @@ export function QuickActionsCard({ actions }: { actions: QuickAction[] }) {
           </button>
         ))}
       </div>
+    </Card>
+  )
+}
+
+/** Small segmented tabs used inside cards (same look as the results card tabs). */
+export function TabSwitch<K extends string>({ value, onChange, options, label }: { value: K; onChange: (k: K) => void; options: [K, string][]; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="flex w-fit gap-0.5 rounded-lg border border-grey-200 p-0.5">
+      {options.map(([k, l]) => (
+        <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={`h-7 cursor-pointer rounded-md px-3 text-xs font-medium transition-colors ${value === k ? 'bg-row-hover text-primary' : 'text-light-text hover:text-body-text'}`}>{l}</button>
+      ))}
+    </div>
+  )
+}
+
+/* ---------- Performance Over Time (Figma: one card, tabs Trends / Movers) ---------- */
+export function PerformanceOverTimeCard({ rows, team, movers, label }: { rows: [string, number, number][]; team: boolean; movers: { up: Mover[]; down: Mover[] }; label: string }) {
+  const [tab, setTab] = useState<'trends' | 'movers'>('trends')
+  const enough = rows.length >= 2
+  return (
+    <Card id="co-trends" title="Performance Over Time" aside={tab === 'trends' && <span className="rounded-full border border-grey-200 bg-grey-150 px-2 py-0.5 text-2xs leading-3.5 font-medium text-body-text">Phase 2</span>} gap="gap-3">
+      <TabSwitch value={tab} onChange={setTab} options={[['trends', 'Trends'], ['movers', 'Movers']]} label="Performance over time view" />
+      {!enough ? (
+        <p className="text-sm leading-5 text-light-text">Trends and movers appear after two completed rounds.</p>
+      ) : tab === 'trends' ? (
+        <TrendsBody rows={rows} team={team} />
+      ) : (
+        <MoversBody up={movers.up} down={movers.down} label={label} />
+      )}
     </Card>
   )
 }

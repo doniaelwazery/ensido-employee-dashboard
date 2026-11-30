@@ -6,13 +6,16 @@ import { Dot, Icon, Ring, Skel } from './dashboard/shared'
 import { Dialog, Toast } from './company/Dialog'
 import { ResultsCard } from './company/ResultsCard'
 import { dueText, RoundsCard, type RoundVM } from './company/RoundsCard'
-import { AttentionCard, CompletionCard, JoinersCard, OverdueCard, SetupCard, type AttentionItem } from './company/SideCards'
-import { AiInsightsCard, AvgByUnitCard, GapsCard, MoversCard, TrendsCard, type Insight } from './company/InsightCards'
+import { AttentionCard, JoinersCard, RoundProgressCard, SetupCard, type AttentionItem } from './company/SideCards'
+import { AiInsightsCard, PerformanceOverTimeCard, type Insight } from './company/InsightCards'
 
 // Company Dashboard for Super Admins (whole company) and Managers (their teams only).
-// Finalized from the PM draft (Claude canvas "Ensido Dashboards › Company Dashboard"), in the My Dashboard style.
+// Follows the Figma source of truth: Dashboard Research › "Company Dashboard — source of truth" (30707:320),
+// 9 sections: Hero · Ensido AI Insights · Active Evaluation Rounds · Round Progress · Consolidated Round Reports ·
+// Needs Your Attention · Finish Setting Up · Recently Joined · Performance Over Time.
 
-const SCENARIOS: [CompanyScenario, string][] = [['typical', 'Typical'], ['busy', 'Heavy Use'], ['one', 'One Round'], ['none', 'No Active Rounds'], ['first', 'First Round'], ['new', 'New Company']]
+// Figma journey: New company → rounds running (typical) → many rounds → between rounds
+const SCENARIOS: [CompanyScenario, string][] = [['typical', 'Rounds Running'], ['busy', 'Many Rounds'], ['none', 'Between Rounds'], ['new', 'New Company']]
 
 export function CompanyDashboardPage({ role, rolePicker }: { role: Exclude<Role, 'employee'>; rolePicker: ReactNode }) {
   const [scenario, setScenarioRaw] = useState<CompanyScenario>(() => {
@@ -42,23 +45,19 @@ export function CompanyDashboardPage({ role, rolePicker }: { role: Exclude<Role,
     setWelcome(s === 'new')
     load(700)
   }
-  // Figma has the main screens and one "Proposed New Sections" screen. ?layout=proposed opens the latter.
-  const [lean, setLeanRaw] = useState(() => new URLSearchParams(location.search).get('layout') === 'proposed')
-  const setLean = (v: boolean) => {
-    setLeanRaw(v)
-    const u = new URL(location.href)
-    if (v) u.searchParams.set('layout', 'proposed')
-    else u.searchParams.delete('layout')
-    history.replaceState(null, '', u)
-  }
+  // owner screens (account banner) have no My / Company tabs (Figma "6 · Account flow")
+  useEffect(() => {
+    document.body.toggleAttribute('data-owner', role === 'admin' && banner !== 'none')
+    return () => document.body.removeAttribute('data-owner')
+  }, [banner, role])
 
   return (
     <div className="flex flex-col gap-6">
-      <CompanyControls role={role} rolePicker={rolePicker} scenario={sc} setScenario={setScenario} loading={loading} reload={() => load(1200)} fail={fail} setFail={setFail} banner={banner} setBanner={setBanner} onWelcome={() => setWelcome(true)} noAccess={noAccess} setNoAccess={setNoAccess} lean={lean} setLean={setLean} />
+      <CompanyControls role={role} rolePicker={rolePicker} scenario={sc} setScenario={setScenario} loading={loading} reload={() => load(1200)} fail={fail} setFail={setFail} banner={banner} setBanner={setBanner} onWelcome={() => setWelcome(true)} noAccess={noAccess} setNoAccess={setNoAccess} />
       {noAccess ? (
         <NoAccess />
       ) : (
-        <Board key={`${sc}-${role}-${lean}-${fail}`} scenario={sc} role={role} loading={loading} fail={fail} banner={role === 'admin' ? banner : 'none'} onBannerClose={() => setBanner('none')} lean={lean} />
+        <Board key={`${sc}-${role}-${fail}`} scenario={sc} role={role} loading={loading} fail={fail} banner={role === 'admin' ? banner : 'none'} onBannerClose={() => setBanner('none')} />
       )}
       {welcome && role === 'admin' && !loading && !noAccess && <WelcomeModal onClose={() => setWelcome(false)} />}
     </div>
@@ -79,7 +78,7 @@ const BANNERS: Record<Exclude<BannerKind, 'none'>, { tone: 'info' | 'warning' | 
   suspended: { tone: 'danger', kicker: 'Account suspended', title: 'Access to the portal is temporarily restricted.', text: 'You\u2019ve added 6 more employees than your plan allows. Add extra seats or delete the additional employees to regain access.', count: '6', countLabel: 'over the limit', action: 'Add Extra Seats', menu: 'Suspended' },
 }
 
-function Board({ scenario, role, loading, fail, banner, onBannerClose, lean }: { scenario: CompanyScenario; role: Exclude<Role, 'employee'>; loading: boolean; fail: Fail; banner: BannerKind; onBannerClose: () => void; lean: boolean }) {
+function Board({ scenario, role, loading, fail, banner, onBannerClose }: { scenario: CompanyScenario; role: Exclude<Role, 'employee'>; loading: boolean; fail: Fail; banner: BannerKind; onBannerClose: () => void }) {
   const d = COMPANY[scenario]
   const owner = banner !== 'none'
   const seats: [number, number] = owner && scenario !== 'new' ? [46, 50] : d.seats
@@ -93,6 +92,7 @@ function Board({ scenario, role, loading, fail, banner, onBannerClose, lean }: {
   const [reminded, setReminded] = useState<Record<string, number>>({})
   const [evReminded, setEvReminded] = useState<Record<string, boolean>>({})
   const [setupHidden, setSetupHidden] = useState(false)
+  const [consolidated, setConsolidated] = useState(false)
   const [fixed, setFixed] = useState({ kpi: false, res: false, rounds: false, people: false })
   const [modal, setModal] = useState<Modal>(null)
   const [date, setDate] = useState('')
@@ -150,15 +150,22 @@ function Board({ scenario, role, loading, fail, banner, onBannerClose, lean }: {
     else if (r.pending === 0 && admin)
       items.push({ id: `done-${r.id}`, sev: 'info', title: `${r.title} is ready to close`, detail: 'Every form is submitted. End the round to publish results.', meta: 'Ready to close', action: 'End Round', onAction: () => setModal({ type: 'end', r }) })
   }
+  if (admin && d.toConsolidate && !consolidated)
+    items.push({ id: 'consolidate', sev: 'critical', title: `${d.toConsolidate.title} is ready to consolidate`, detail: `The round ended on ${dayStr(d.toConsolidate.ended, false)}. Consolidate it to publish the results.`, meta: `Ended ${-d.toConsolidate.ended} days ago`, action: 'Consolidate Round', onAction: () => { setConsolidated(true); showToast(`${d.toConsolidate!.title} is being consolidated. Results will be ready shortly.`) } })
   const lowN = ls ? ls.low5.length : 0
   if (ls && !resErr && lowN > 0)
     items.push({ id: 'low', sev: 'warning', title: `${lowN} ${lowN === 1 ? 'employee needs' : 'employees need'} attention`, detail: `They scored below 50% in ${latest.title}.`, meta: 'Results ready', action: `Review ${lowN} ${lowN === 1 ? 'Employee' : 'Employees'}`, onAction: () => jump('co-results') })
   // the account owner (account banner cases) also sees the seat limit here (Figma "Owner — …" frames)
   if (admin && owner && seats[0] / seats[1] >= 0.9)
     items.push({ id: 'seats', sev: 'warning', title: 'Seats almost full', detail: `You are using ${fmt(seats[0])} of ${fmt(seats[1])} seats on your plan.`, meta: 'Seat limit', action: 'Manage seats', onAction: () => {} })
-  // only when the Finish Setting Up card is hidden — otherwise the card itself is the reminder
-  if (setupOpen && setupHidden)
-    items.push({ id: 'setup', sev: 'info', title: 'Finish setting up your company', detail: 'A complete setup keeps rounds running smoothly.', meta: `${setupDone} of ${d.setup.length} done`, action: 'Continue Setup', onAction: () => { setSetupHidden(false); window.setTimeout(() => jump('co-setup'), 50) } })
+  // setup gaps live here (no separate card) — Super Admin only
+  if (admin && !loading && d.gaps.length > 0 && scenario !== 'new')
+    items.push({ id: 'gaps', sev: 'warning', title: `${d.gaps.length} setup gaps to fix`, detail: '5 job titles have no competencies and 6 evaluator matrices are incomplete.', meta: 'Setup', action: 'Fix Setup Gaps', onAction: () => {} })
+  // Finish Setting Up hidden → it becomes a reminder here
+  if (setupOpen && setupHidden) {
+    const next = d.setup.find((x) => x.done < x.total)
+    items.push({ id: 'setup', sev: 'info', title: 'Finish setting up your company', detail: `${setupDone} of ${d.setup.length} steps done.${next ? ` ${next.name} ${next.name.endsWith('s') ? 'are' : 'is'} next.` : ''}`, meta: `${setupDone} of ${d.setup.length} done`, action: 'Continue Setup', onAction: () => { setSetupHidden(false); window.setTimeout(() => jump('co-setup'), 50) } })
+  }
   const rank = { critical: 0, warning: 1, info: 2 }
   items.sort((a, b) => rank[a.sev] - rank[b.sev])
 
@@ -251,29 +258,20 @@ function Board({ scenario, role, loading, fail, banner, onBannerClose, lean }: {
         latest={ls && !resErr ? { avg: ls.avg, short: latest.short, delta: ps ? ls.avg - ps.avg : null, prevShort: d.completed[1]?.short } : null}
       />
 
-      {/* Figma layouts (Dashboard Research › Company Dashboard): the main screens, or "Proposed New Sections"
-          (AI insights under the hero, plus overdue evaluators, completion, department averages, setup gaps and movers). */}
-      {lean && !loading && insights.length > 0 && <AiInsightsCard insights={insights} source={`Generated from ${latest.short} results${rounds.length ? ' and active rounds' : ''}${team ? ' · your teams only' : ''}`} jump={jump} />}
+      {/* Figma "1 · The Dashboard": AI insights under the hero, then rounds / progress / results on the left and
+          attention / setup / people / performance over time on the right. */}
+      {!loading && insights.length > 0 && <AiInsightsCard insights={insights} source={`Generated from ${latest.short} results${rounds.length ? ' and active rounds' : ''}${team ? ' · your teams only' : ''}`} jump={jump} />}
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.79fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-6">
           <RoundsCard rounds={rounds} loading={loading} admin={admin} team={team} actions={actions} error={roundsErr} onRetry={() => setFixed((f) => ({ ...f, rounds: true }))} />
-          {lean && !loading && !roundsErr && rounds.length > 0 && <OverdueCard people={team ? d.overdue.filter((o) => o.manager === 'Ahmed Fathy') : d.overdue} rounds={rounds} team={team} reminded={evReminded} onRemind={remindEv} onRemindAll={remindAll} />}
-          {lean && !loading && !roundsErr && rounds.length > 0 && <CompletionCard rounds={rounds} team={team} />}
+          {!loading && !roundsErr && rounds.length > 0 && <RoundProgressCard people={team ? d.overdue.filter((o) => o.manager === 'Ahmed Fathy') : d.overdue} rounds={rounds} team={team} reminded={evReminded} onRemind={remindEv} onRemindAll={remindAll} />}
           <ResultsCard rounds={d.completed} team={team} loading={loading} error={resErr} onRetry={() => setFixed((f) => ({ ...f, res: true }))} />
-          {lean && !loading && !resErr && ls && <AvgByUnitCard units={ls.units} avg={ls.avg} round={latest.title} team={team} />}
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <AttentionCard items={items} loading={loading} />
           {admin && !loading && setupOpen && !setupHidden && <SetupCard steps={d.setup} canHide={scenario !== 'new'} onHide={() => setSetupHidden(true)} />}
-          {admin && !loading && setupOpen && setupHidden && (
-            <button type="button" onClick={() => setSetupHidden(false)} className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-primary-light bg-row-hover px-5 py-3.5 text-sm leading-5 font-medium text-primary hover:bg-primary-lighter">
-              Continue Setup ({setupDone} of {d.setup.length}) <Icon name="arrow" size={14} />
-            </button>
-          )}
-          {lean && admin && !loading && scenario !== 'new' && <GapsCard gaps={d.gaps} />}
-          <JoinersCard joiners={team ? d.teamJoiners : d.joiners} loading={loading} admin={admin} you={user} error={peopleErr} onRetry={() => setFixed((f) => ({ ...f, people: true }))} />
-          <TrendsCard rows={loading || d.completed.length < 2 ? [] : team ? TRENDS.team : TRENDS.company} team={team} />
-          {lean && !loading && d.completed.length >= 2 && <MoversCard up={(team ? MOVERS.team : MOVERS.company).up} down={(team ? MOVERS.team : MOVERS.company).down} label={MOVERS.label} />}
+          {!loading && <JoinersCard joiners={team ? d.teamJoiners : d.joiners} loading={loading} admin={admin} you={user} error={peopleErr} onRetry={() => setFixed((f) => ({ ...f, people: true }))} />}
+          {!loading && <PerformanceOverTimeCard rows={d.completed.length < 2 ? [] : team ? TRENDS.team : TRENDS.company} team={team} movers={team ? MOVERS.team : MOVERS.company} label={MOVERS.label} />}
         </div>
       </div>
 
@@ -438,7 +436,7 @@ function CompanyHero({ team, admin, title, subtitle, summary, urgent, tiles, kpi
 
 /* ---------- prototype controls ---------- */
 
-function CompanyControls({ role, rolePicker, scenario, setScenario, loading, reload, fail, setFail, banner, setBanner, onWelcome, noAccess, setNoAccess, lean, setLean }: { role: Exclude<Role, 'employee'>; rolePicker: ReactNode; scenario: CompanyScenario; setScenario: (s: CompanyScenario) => void; loading: boolean; reload: () => void; fail: Fail; setFail: (v: Fail) => void; banner: BannerKind; setBanner: (v: BannerKind) => void; onWelcome: () => void; noAccess: boolean; setNoAccess: (v: boolean) => void; lean: boolean; setLean: (v: boolean) => void }) {
+function CompanyControls({ role, rolePicker, scenario, setScenario, loading, reload, fail, setFail, banner, setBanner, onWelcome, noAccess, setNoAccess }: { role: Exclude<Role, 'employee'>; rolePicker: ReactNode; scenario: CompanyScenario; setScenario: (s: CompanyScenario) => void; loading: boolean; reload: () => void; fail: Fail; setFail: (v: Fail) => void; banner: BannerKind; setBanner: (v: BannerKind) => void; onWelcome: () => void; noAccess: boolean; setNoAccess: (v: boolean) => void }) {
   const [open, setOpen] = useState(false)
   const opts = SCENARIOS.filter(([s]) => role === 'admin' || s !== 'new')
   return (
@@ -446,12 +444,6 @@ function CompanyControls({ role, rolePicker, scenario, setScenario, loading, rel
     <div role="region" aria-label="Prototype controls" className="fixed right-4 bottom-4 z-40 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2">
       {open && (
         <div className="menu-in flex w-92 max-w-full flex-col items-start gap-3 rounded-lg bg-secondary p-4 text-sm leading-5 text-white shadow-tooltip">
-          <span className="font-medium">Layout</span>
-          <div role="group" aria-label="Layout" className="flex flex-wrap gap-1 rounded-lg bg-white/10 p-1">
-            {([[false, 'Main'], [true, 'Proposed New Sections']] as const).map(([v, l]) => (
-              <button key={l} type="button" aria-pressed={lean === v} onClick={() => setLean(v)} className={`h-8 cursor-pointer rounded-md px-3 text-sm font-medium transition-colors ${lean === v ? 'bg-primary text-white' : 'text-primary-light hover:text-white'}`}>{l}</button>
-            ))}
-          </div>
           {rolePicker}
           <span className="font-medium">Data scenario</span>
           <div role="group" aria-label="Data scenario" className="flex flex-wrap gap-1 rounded-lg bg-white/10 p-1">
@@ -484,7 +476,7 @@ function CompanyControls({ role, rolePicker, scenario, setScenario, loading, rel
           {role === 'admin' && (
             <button type="button" onClick={onWelcome} className="flex h-8 cursor-pointer items-center rounded-md border border-primary-light px-3 text-sm font-medium hover:bg-white/10">Show Welcome Modal</button>
           )}
-          <span role="status" className="text-xs leading-4 text-primary-light">{loading ? 'Loading data…' : 'Try Remind, the ⋯ menu (Edit, End, Cancel), the results round picker and chart toggle.'}</span>
+          <span role="status" className="text-xs leading-4 text-primary-light">{loading ? 'Loading data…' : 'Try Remind, the ⋯ menu (Edit, End, Cancel), the round rows, the card tabs, Hide insights and Hide for Now.'}</span>
         </div>
       )}
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-10 cursor-pointer items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium text-white shadow-tooltip hover:bg-primary-dark">

@@ -217,14 +217,16 @@ export type CompanyData = {
   team: { members: number; delta: number; newJoiners: number; newJoinersDelta: number }
   teamJoiners: Joiner[]
   gaps: Gap[]
+  /** a round that ended and waits to be consolidated (Super Admin "Needs Action" item) */
+  toConsolidate?: { title: string; ended: number }
 }
 
 const MOST_SETUP = steps([[3, 3], [3, 3], [2, 2], [4, 4], [2, 4]])
 const base = { completed: COMPLETED, setup: MOST_SETUP, joiners: JOINERS, overdue: OVERDUE, employees: 248, employeesDelta: 12, completedCount: 11, newJoiners: 14, newJoinersDelta: -3, seats: [248, 250] as [number, number], team: { members: 18, delta: 2, newJoiners: 2, newJoinersDelta: -1 }, teamJoiners: TEAM_JOINERS, gaps: GAPS }
 
 export const COMPANY: Record<CompanyScenario, CompanyData> = {
-  typical: { ...base, rounds: [R.hiring, R.q3, R.sales] },
-  busy: { ...base, rounds: [R.hiring, R.q3, R.finance, R.product, R.probation, R.sales, R.ops, R.cs] },
+  typical: { ...base, rounds: [R.hiring, R.q3, R.sales], toConsolidate: { title: 'Engineering 360 Feedback', ended: -3 } },
+  busy: { ...base, rounds: [R.hiring, R.q3, R.finance, R.product, R.probation, R.sales, R.ops, R.cs], toConsolidate: { title: 'Engineering 360 Feedback', ended: -3 } },
   one: { ...base, rounds: [R.q3], overdue: OVERDUE.filter((o) => o.rounds.includes('q3')).map((o) => ({ ...o, rounds: ['q3'] })) },
   none: { ...base, rounds: [], overdue: [] },
   first: { ...base, rounds: [R.q3], completed: [], completedCount: 0, overdue: OVERDUE.filter((o) => o.rounds.includes('q3')).map((o) => ({ ...o, rounds: ['q3'] })) },

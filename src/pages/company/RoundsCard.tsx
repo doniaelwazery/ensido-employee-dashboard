@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bar, Chip, Empty, Icon, Ring, Skel, TextLink, progressColor } from '../dashboard/shared'
+import { Bar, Chip, Empty, Icon, Skel, TextLink } from '../dashboard/shared'
 
 /** One active round as the dashboard shows it (already scoped to the company or the manager's teams). */
 export type RoundVM = {
@@ -38,9 +38,6 @@ export function RoundsCard({ rounds, loading, admin, team, actions, error, onRet
   const rest = rounds.slice(1)
   const [all, setAll] = useState(false)
   const shown = all ? rest : rest.slice(0, 3)
-  const formsTotal = rounds.reduce((s, r) => s + r.forms, 0)
-  const subTotal = rounds.reduce((s, r) => s + r.submitted, 0)
-  const pctAll = formsTotal ? (subTotal / formsTotal) * 100 : 0
   const sub = team ? 'Rounds that include your teams, most urgent first.' : 'Every running round in the company, most urgent first.'
 
   return (
@@ -58,15 +55,6 @@ export function RoundsCard({ rounds, loading, admin, team, actions, error, onRet
         </div>
         {!loading && (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            {!error && rounds.length > 0 && (
-              <span className="flex items-center gap-2.5">
-                <Ring value={pctAll} size={40} stroke={4.4} color={progressColor(pctAll)} track="var(--color-grey-150)" label={`${Math.round(pctAll)}% of forms submitted`} />
-                <span className="flex flex-col">
-                  <span className="text-sm leading-4.5 font-bold text-heading">{fmt(subTotal)} / {fmt(formsTotal)}</span>
-                  <span className="text-2xs leading-3.5 text-light-text">forms submitted</span>
-                </span>
-              </span>
-            )}
             <TextLink>{rounds.length > 3 ? `View All ${rounds.length} Rounds` : 'View All Rounds'}</TextLink>
           </div>
         )}

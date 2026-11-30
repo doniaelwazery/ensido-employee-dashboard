@@ -94,7 +94,7 @@ export default function App() {
         <TopBar onMenu={() => setNavOpen(true)} user={user} theme={theme} setTheme={setTheme} company={company} />
         <main className="page-in flex-1 px-4 pb-10 sm:px-6">
           <PageTitle title="Dashboard" />
-          {new URLSearchParams(location.search).get('access') !== 'none' && tabs}
+          {new URLSearchParams(location.search).get('access') !== 'none' && <div className="[body[data-owner]_&]:hidden">{tabs}</div>}
           {company ? (
             <CompanyDashboardPage key={role} role={role as Exclude<Role, 'employee'>} rolePicker={rolePicker} />
           ) : (
