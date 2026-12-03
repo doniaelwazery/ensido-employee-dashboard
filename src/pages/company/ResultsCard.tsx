@@ -27,7 +27,6 @@ export function ResultsCard({ rounds, team, loading, error, onRetry }: { rounds:
   const [idx, setIdx] = useState(0)
   const [view, setView] = useState<'bands' | 'dist' | 'dept'>('bands')
   const [snap, setSnap] = useState<'top' | 'low' | null>(null)
-  const [open, setOpen] = useState(true)
   const i = Math.min(idx, rounds.length - 1)
   const round = rounds[i]
   const s = round ? (team ? round.team : round.company) : null
@@ -41,12 +40,7 @@ export function ResultsCard({ rounds, team, loading, error, onRetry }: { rounds:
           {round && !loading && !error && <span className="text-xs leading-4 text-light-text">Published {round.published}{scope}</span>}
         </div>
         {round && !loading && !error && (
-          <div className="flex items-center gap-3">
-            <TextLink arrow>Open Full Results</TextLink>
-            <button type="button" aria-expanded={open} aria-label={open ? 'Collapse results' : 'Expand results'} onClick={() => setOpen(!open)} className="flex size-8 cursor-pointer items-center justify-center rounded-lg border border-grey-200 bg-white text-body-text hover:border-primary-light">
-              <Icon name="down" size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
-            </button>
-          </div>
+          <TextLink arrow>Open Full Results</TextLink>
         )}
       </div>
 
@@ -69,7 +63,7 @@ export function ResultsCard({ rounds, team, loading, error, onRetry }: { rounds:
           <p className="text-sm leading-5 font-semibold text-heading">No Consolidated Rounds Yet</p>
           <p className="max-w-90 text-xs-plus leading-4.5 text-light-text">When a round is consolidated, its performance snapshot and performance bands will appear here.</p>
         </div>
-      ) : open ? (
+      ) : (
         <>
           <div role="tablist" aria-label="Consolidated rounds" className="flex flex-wrap gap-2">
             {rounds.map((r, k) => (
@@ -131,7 +125,7 @@ export function ResultsCard({ rounds, team, loading, error, onRetry }: { rounds:
           </div>
           {snap && <SnapshotDrawer s={s} roundTitle={round.title} tab={snap} setTab={setSnap} onClose={() => setSnap(null)} />}
         </>
-      ) : null}
+      )}
     </section>
   )
 }

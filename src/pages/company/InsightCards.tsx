@@ -288,7 +288,7 @@ export function PerformanceOverTimeCard({ rows, team, movers, label }: { rows: [
   const [tab, setTab] = useState<'trends' | 'movers'>('trends')
   const enough = rows.length >= 2
   return (
-    <Card id="co-trends" title="Performance Over Time" aside={tab === 'trends' && <span className="rounded-full border border-grey-200 bg-grey-150 px-2 py-0.5 text-2xs leading-3.5 font-medium text-body-text">Phase 2</span>} gap="gap-3">
+    <Card id="co-trends" title="Performance Over Time" gap="gap-3">
       <TabSwitch value={tab} onChange={setTab} options={[['trends', 'Trends'], ['movers', 'Movers']]} label="Performance over time view" />
       {!enough ? (
         <p className="text-sm leading-5 text-light-text">Trends and movers appear after two completed rounds.</p>
